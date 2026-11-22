@@ -1,0 +1,19 @@
+# secrets
+.env
+.llm_key_state.json
+
+# organiser data (download separately; see README)
+data/corpus.jsonl
+data/questions_*.jsonl
+data/build/
+
+# python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+*.egg-info/
+
+# local scratch
+scratch/
+.playwright-mcp/
