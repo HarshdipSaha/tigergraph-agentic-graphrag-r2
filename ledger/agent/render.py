@@ -121,7 +121,8 @@ def _r_medal_table(o: ToolOutput) -> Rendered:
         expl = (f"Distinct {d['group_by']}s with at least one {d['colour']} medal over {d['events_scanned']} events "
                 f"({d['sport']}, {d['games']}), TigerGraph medal_tally.")
     else:
-        answer = [{key: r[key], unit: r[unit], "events": r["events"], **({"noc": r["noc"]} if key == "athlete" else {})} for r in rows]
+        answer = {"count": len(rows), "rows": [{key: r[key], unit: r[unit], "events": r["events"],
+                                                **({"noc": r["noc"]} if key == "athlete" else {})} for r in rows]}
         expl = (f"{d['colour'].capitalize()} medals by {d['group_by']} over {d['events_scanned']} events "
                 f"({d['sport']}, {d['games']}), TigerGraph medal_tally" + (f"; groups with at least {o.args.get('min_count') or 2}." if d["mode"] == "at_least" else "."))
     return Rendered("answered", answer, expl, o.citations)
@@ -142,8 +143,11 @@ def _r_athlete_medals(o: ToolOutput) -> Rendered:
         return _not_found(o, "The athlete is not a medallist in the corpus.")
     d = o.data
     rows = [{k: v for k, v in r.items() if k != "sport"} for r in d["rows"]]
-    expl = (f"All MEDAL edges of {d['athlete']} in TigerGraph (athlete_medals): {d['medals_total']} medals in total, "
-            f"{len(rows)} after the question's filters.")
+    expl = (f"All MEDAL edges of {d['athlete']} in TigerGraph (athlete_medals): {d['medals_total']} in total; "
+            f"{len(rows)} where an event infobox names {d['athlete']} as the medallist.")
+    if d.get("team_medals"):
+        expl += (" Also a member of medal-winning teams (not listed as individual medals): "
+                 + "; ".join(f"{t['year']} {t['event']} ({t['medal']})" for t in d["team_medals"]) + ".")
     return Rendered("answered", rows, expl, o.citations)
 
 

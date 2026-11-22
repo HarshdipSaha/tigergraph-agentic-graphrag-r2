@@ -45,7 +45,7 @@ TOOL_SPECS: dict[str, tuple[str, dict]] = {
     "repeat_winners": ("Athletes who won the same event at several Games (min_games, default 2).",
                        {"sport": S, "season": SEASON, "colour": COLOUR, "min_games": I, "individual_only": B}),
     "athlete_medals": ("Every Olympic medal of one athlete recorded in the corpus, optionally filtered.",
-                       {"athlete": S, "sport": S, "year": I, "season": SEASON, "colour": COLOUR, "individual_only": B}),
+                       {"athlete": S, "sport": S, "year": I, "season": SEASON, "colour": COLOUR, "include_team": B}),
     "films": ("Films with their own article: filter by director, title or release year; compare budget/gross. "
               "metric+op+value filters (op lt/gt; value is a plain number, for gross_to_budget a ratio); sort+limit "
               "ranks.",
@@ -118,12 +118,19 @@ Rules:
 - Fill arguments from the question. Use the sport names listed below. Write event names as the Olympics name them,
   with the gender ("Men's 400 metres hurdles", "Women's slalom", "Mixed doubles"); drop the sport from the event
   name. Convert host cities to years (e.g. a city's Games -> its year) and use IOC codes for nations.
+- "won", "champion", "title", "victory" mean gold. Use colour any only when the question says medals in general.
+- medal_table output: top for "which nation/athlete won the most"; distinct for "how many different nations/athletes
+  won ... and which"; at_least for thresholds ("three or more"); ranking for full tables.
 - If the question asks about editions that may not exist, still plan the lookup; the graph decides.
 - "individual" events exclude team/relay events: set individual_only.
+- athlete_medals lists the medals where the infobox names the athlete; set include_team only if the question asks
+  about team or relay medals.
+- films needs director (full name) or title.
 - For questions about why/how something happened, plan read_text (optionally after a lookup).
-- For LA 2028 questions about reports, sources, provisional/official/confirmed values, schedules, timings,
-  registrations, inquiries or anything a document claims, plan source_claims (add read_text only for the event
-  article's narrative).
+- Any question about what a document reports or claims (newsletter, blog, bulletin, headline, scoreboard, jury,
+  schedule, ticket, registration, entry list, federation notice, operations log, inquiry, split, timing) or about
+  provisional / official / confirmed / superseded values plans source_claims. These source documents exist only
+  for the LA 2028 Games, even when the question does not say so. Add read_text only for an event article's story.
 - Unused arguments are null.
 
 Sports in the graph (seasons): {sports}

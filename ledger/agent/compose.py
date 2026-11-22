@@ -9,8 +9,10 @@ from typing import Any
 from ledger.agent.tools import ToolOutput
 
 COMPOSE_SCHEMA = {
-    "type": "object", "additionalProperties": False, "required": ["status", "answer", "explanation", "citations"],
+    "type": "object", "additionalProperties": False,
+    "required": ["missing_values", "status", "answer", "explanation", "citations"],
     "properties": {
+        "missing_values": {"type": "array", "items": {"type": "string"}},
         "status": {"type": "string", "enum": ["answered", "partial", "not_in_corpus"]},
         "answer": {"type": ["string", "null"]},
         "explanation": {"type": "string"},
@@ -21,10 +23,15 @@ SYSTEM = """You write the final answer to a question using ONLY the evidence giv
 and source-record claims). You never use outside knowledge, and if the corpus and the real world disagree, the
 corpus wins.
 
+missing_values: list every value the question asks for that the evidence does not establish (e.g. an official
+duration that was never recorded, names that were never published, a year with no document). When the question
+asks what is confirmed/official and the official record confirms nothing, list those unconfirmed facts. Do not list
+things the question does not ask for. A yes/no or why question that the evidence answers has no missing values.
+
 Status:
-- answered: the evidence fully answers the question.
-- partial: some of what is asked is in the evidence and some is not; say exactly what is missing.
-- not_in_corpus: the evidence does not contain the answer (answer must be null). Never guess or estimate.
+- answered: the evidence establishes everything the question asks for (missing_values is empty).
+- partial: some asked-for values are established and some are not; the answer says what is missing.
+- not_in_corpus: nothing the question asks for is established (answer must be null). Never guess or estimate.
 
 For source-record claims:
 - tier 1 = signed/certified/binding decisions, 2 = official records (and the event article), 3 = provisional or
@@ -41,7 +48,12 @@ For source-record claims:
 - When a value took effect at a stated time, give that time. When documents disagree, say which one is right and
   why the others differ.
 
-Answer style: direct and complete (all list items, names exactly as written in the evidence, numbers with units).
+Answer style: direct and complete, in 1-4 sentences: every fact the question asks for, names exactly as written in
+the evidence (with NOC when given), numbers with units. For a "why" question give the cause AND its outcome (e.g.
+who was disqualified, for what, and the resulting medal order). For an official value, the answer itself names the
+record that made it official and when it took effect. For counts, the answer itself also gives the closely related
+figures the same official record states (e.g. the number of nations next to the number of athletes). For office
+questions give names in order and computed lengths in years.
 Explanation: 1-3 sentences on how the evidence supports the answer. Citations: doc ids from the evidence that
 support the answer (for conflicts include the documents that lost, when the explanation relies on them)."""
 
@@ -73,6 +85,10 @@ def compose(llm, question: str, outputs: list[ToolOutput]):
     pinned = {c for o in outputs for c in o.citations} | {e.get("doc") for o in outputs for e in o.evidence if e.get("doc")}
     data = r.data
     data["citations"] = [c for c in dict.fromkeys(data.get("citations") or []) if c in pinned]
+    if data.get("answer") in (None, ""):
+        data["status"] = "not_in_corpus"
+    if data["status"] == "answered" and data.get("missing_values"):
+        data["status"] = "partial"      # asked-for values the evidence does not establish -> never "answered"
     if data["status"] == "not_in_corpus":
         data["answer"] = None
     return data, r

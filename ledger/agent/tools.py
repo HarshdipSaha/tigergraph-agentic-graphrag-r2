@@ -349,17 +349,24 @@ def athlete_medals(ctx: Ctx, a: dict) -> ToolOutput:
     rows = ctx.db.athlete_medals(athletes=[name])
     colour = a.get("colour") or "any"
     sport = fold(a.get("sport") or "")
-    sel = [r for r in rows if (colour == "any" or r["colour"] == colour)
-           and (not a.get("year") or r["year"] == a["year"]) and (not a.get("season") or r["season"] == a["season"])
-           and (not sport or fold(r["sport"]).startswith(sport[:4]))
-           and (not a.get("individual_only") or not r["team"])]
-    sel.sort(key=lambda r: (r["year"], r["event"], COLOURS.index(r["colour"])))
+    scoped = [r for r in rows if (colour == "any" or r["colour"] == colour)
+              and (not a.get("year") or r["year"] == a["year"]) and (not a.get("season") or r["season"] == a["season"])
+              and (not sport or fold(r["sport"]).startswith(sport[:4]))]
+    # An athlete's own medal = an infobox slot that names the athlete alone. Team entries (where the athlete is one
+    # name inside a team's member list) are reported separately unless the question asks for them.
+    include_team = bool(a.get("include_team"))
+    sel = [r for r in scoped if include_team or not r["team"]]
+    team = [r for r in scoped if r["team"]] if not include_team else []
+    key = lambda r: (r["year"], r["event"], COLOURS.index(r["colour"]))
+    sel.sort(key=key)
+    team.sort(key=key)
     out.data = {"athlete": name, "rows": [{"year": r["year"], "event": r["event"], "sport": r["sport"],
                                            "medal": r["colour"], **({"team": True} if r["team"] else {})} for r in sel],
+                "team_medals": [{"year": r["year"], "event": r["event"], "medal": r["colour"]} for r in team],
                 "medals_total": len(rows)}
     out.citations = sorted({r["doc"] for r in sel})
-    out.certificate = {"structural_bound": len(rows), "evidence_set_size": len(sel)}
-    if not sel:
+    out.certificate = {"structural_bound": len(rows), "evidence_set_size": len(sel) + len(team)}
+    if not sel and not team:
         out.status = "not_found" if not rows else "ok"
     return out
 
@@ -367,6 +374,9 @@ def athlete_medals(ctx: Ctx, a: dict) -> ToolOutput:
 def films(ctx: Ctx, a: dict) -> ToolOutput:
     out = ToolOutput("films", a, "ok")
     rows: list[dict] = []
+    if not a.get("director") and not a.get("title"):
+        out.status, out.problems = "not_found", [{"code": "no_filter", "slot": "films needs a director or a title"}]
+        return out
     if a.get("director"):
         rows = ctx.db.films_by_director(key=a["director"])
         if not rows:
@@ -509,17 +519,21 @@ def read_text(ctx: Ctx, a: dict) -> ToolOutput:
             want = a.get("year")
             docs = [r["doc"] for r in rows if want is None or r["year"] == want]
             if want is not None and not docs:
-                out.problems.append({"code": "missing_years", "years": [want], "editions_in_corpus": series["years"]})
+                # The asked edition has no article; facts about it may live in other editions' articles
+                # (indirect evidence). Read the whole series and let passage similarity pick.
+                docs = [r["doc"] for r in rows]
+                out.notes.append(f"No article for the {want} edition; searched the articles of every edition "
+                                 f"({', '.join(map(str, series['years']))}).")
         elif prob:
             out.problems.append(prob)
     if st == "film" and a.get("name"):
         docs = [r["doc"] for r in ctx.db.films_by_title(key=a["name"])]
-    if not docs and a.get("name"):
+    if a.get("name") and st != "film":
         hits = ctx.db.find_text(phrase=a["name"], limit=30)
         counts: dict[str, int] = {}
         for h in hits:
             counts[h["doc"]] = counts.get(h["doc"], 0) + 1
-        docs = sorted(counts, key=lambda d: -counts[d])[:3]
+        docs = list(dict.fromkeys(docs + sorted(counts, key=lambda d: -counts[d])[:3]))
     query = a.get("query") or ctx.question
     qv = embed([ctx.question + " " + query])[0]
     if docs:
@@ -534,7 +548,7 @@ def read_text(ctx: Ctx, a: dict) -> ToolOutput:
     vecs = embed([c["section"] + ". " + c["text"] for c in chunks])
     sims = vecs @ qv
     order = list(np.argsort(-sims))
-    k = len(chunks) if sum(len(c["text"].split()) for c in chunks) <= 650 else 4
+    k = len(chunks) if sum(len(c["text"].split()) for c in chunks) <= 650 else 5
     chosen = sorted(order[:k], key=lambda i: (chunks[i]["doc"], chunks[i].get("ordinal", 0)))
     out.evidence = [{"kind": "passage", "doc": chunks[i]["doc"], "title": chunks[i]["title"],
                      "section": chunks[i]["section"], "text": chunks[i]["text"]} for i in chosen]
@@ -582,6 +596,12 @@ def source_claims(ctx: Ctx, a: dict) -> ToolOutput:
     summary = resolve_claims(rows, article, a.get("as_of"))
     out.data = {"event_doc": article["doc"] if article else None, "claims": len(rows), "summary": summary}
     out.evidence = summary["evidence"]
+    if article:
+        # the event article's own narrative (e.g. a reallocation or conditions section) is evidence too
+        for c in ctx.db.doc_chunks(docs=[article["doc"]]):
+            if c["section"] and c["section"] != "Results table":
+                out.evidence.append({"kind": "passage", "doc": c["doc"], "title": c["title"], "section": c["section"],
+                                     "text": c["text"]})
     out.citations = sorted({r["doc"] for r in rows} | ({article["doc"]} if article else set()))
     out.certificate = {"structural_bound": len(rows), "evidence_set_size": len(rows)}
     return out

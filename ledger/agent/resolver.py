@@ -90,8 +90,9 @@ def resolve_claims(rows: list[dict], article: Optional[dict], as_of: Optional[st
         else:
             verdict, value = "official", official["value"]
         verdicts[fam] = {"verdict": verdict, "value": value, "by": official["doc"] if official else None,
-                         "by_source": official["source"] if official else None, "claims": len(cs),
-                         "distinct_values": values, "conflict": len(values) > 1}
+                         "by_source": official["source"] if official else None,
+                         "effective": _iso(official["valid_from_epoch"]) if official and official["valid_from_epoch"] else None,
+                         "claims": len(cs), "distinct_values": values, "conflict": len(values) > 1}
     evidence = []
     for c in sorted(claims, key=lambda c: (FAMILY.get(c["attribute"], c["attribute"]), c["authority"], c["published_epoch"] or 0)):
         e = {"kind": "claim", "doc": c["doc"], "source": c["source"], "tier": c["authority"],

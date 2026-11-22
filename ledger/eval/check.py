@@ -15,7 +15,7 @@ from typing import Any, Optional
 from ledger.text import fold
 
 JUDGE_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["score", "reason"],
-                "properties": {"score": {"type": "number", "enum": [0, 0.5, 1]}, "reason": {"type": "string"}}}
+                "properties": {"score": {"type": "string", "enum": ["0", "0.5", "1"]}, "reason": {"type": "string"}}}
 
 
 def leaves(x: Any) -> list[str]:

@@ -15,7 +15,7 @@ from ledger.agent.tools import STRUCTURED, TOOLS, Ctx, ToolOutput
 from ledger.graph.store import Traced
 from ledger.llm import LLMError
 
-REPLAN_CODES = {"no_sport", "no_event", "no_athlete", "no_person", "no_games"}
+REPLAN_CODES = {"no_sport", "no_event", "no_athlete", "no_person", "no_games", "no_filter"}
 MAX_STEPS = 4
 
 
@@ -83,7 +83,8 @@ class Agent:
             t = time.monotonic()
             o = tool(ctx, dict(s.get("args") or {}))
             add({"tool": f"tool:{o.tool}", "tigergraph": False, "ms": int((time.monotonic() - t) * 1000),
-                 "status": o.status, **({"problems": [p["code"] for p in o.problems]} if o.problems else {})})
+                 "args": {k: v for k, v in o.args.items() if v not in (None, "", [])}, "status": o.status,
+                 **({"problems": [p["code"] for p in o.problems]} if o.problems else {})})
             outs.append(o)
         return outs
 
@@ -102,6 +103,9 @@ class Agent:
             return "not_in_corpus", None, f"Nothing in the graph matches what the question asks for [{probs}].", []
         data, r = compose(self.llm, question, outputs)
         record_llm("compose", r)
+        if data.get("missing_values"):
+            trace_note = {"tool": "status_check", "tigergraph": False, "ms": 0, "missing_values": data["missing_values"][:6]}
+            add(trace_note)
         return data["status"], data["answer"], data["explanation"], data["citations"]
 
     @staticmethod

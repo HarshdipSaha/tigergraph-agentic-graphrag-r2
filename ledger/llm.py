@@ -52,7 +52,7 @@ class ChatLLM:
         self.idx = self._load_idx()
         self.cool: dict[int, float] = {}     # key index -> monotonic time when it may be used again
         self.dead: set[int] = set()          # keys rejected with 401/403
-        self.max_wait_s = 180.0
+        self.max_wait_s = 300.0
 
     def _load_idx(self) -> int:
         try:

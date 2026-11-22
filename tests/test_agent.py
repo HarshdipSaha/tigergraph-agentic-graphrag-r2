@@ -65,8 +65,9 @@ def test_gold_tally_counts_a_team_event_once(store):
     llm = FakeLLM([plan(("medal_table", {"sport": "Rowing", "year": 2024, "season": "Summer", "colour": "gold",
                                          "group_by": "nation", "output": "ranking"}))])
     a = Agent(store, llm).answer("x4", "q")
-    assert a["answer"][0]["noc"] == "GER" and a["answer"][0]["golds"] == 2
-    assert {"noc": "ROU", "golds": 1, "events": ["Women's eight"]} in a["answer"]
+    rows = a["answer"]["rows"]
+    assert a["answer"]["count"] == 2 and rows[0]["noc"] == "GER" and rows[0]["golds"] == 2
+    assert {"noc": "ROU", "golds": 1, "events": ["Women's eight"]} in rows
 
 
 def test_ambiguous_event_uses_disambiguation_call(store):
