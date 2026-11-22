@@ -140,6 +140,12 @@ Edges
 
 ## 3. The agent's tools (installed GSQL queries; the model never writes GSQL)
 
+> **As built (22 Nov):** the table below was the design. The implementation consolidated it into 11 agent tools
+> over 21 installed queries: `event_results`, `sport_events`, `extreme_event`, `medal_table`, `repeat_winners`,
+> `athlete_medals`, `films`, `office_terms`, `mentions`, `read_text`, `source_claims`. The README has the
+> as-built table. ReWOO-style `$1.field` references were replaced by a `follow` argument on `office_terms`
+> (the only multi-hop chain in the question styles) plus the single replan.
+
 | Tool | Engine work | Returns (+ bound) |
 |---|---|---|
 | `resolve_games(text)` | match year/season/aliases | Games candidates |
