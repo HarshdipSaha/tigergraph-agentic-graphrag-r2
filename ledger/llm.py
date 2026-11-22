@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import json
+import re
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -49,6 +50,9 @@ class ChatLLM:
         self.seed = settings.llm_seed if seed is None else seed
         self.client = httpx.Client(timeout=timeout_s)
         self.idx = self._load_idx()
+        self.cool: dict[int, float] = {}     # key index -> monotonic time when it may be used again
+        self.dead: set[int] = set()          # keys rejected with 401/403
+        self.max_wait_s = 180.0
 
     def _load_idx(self) -> int:
         try:
@@ -71,36 +75,64 @@ class ChatLLM:
         if self.effort:
             body["reasoning_effort"] = self.effort
         t0 = time.monotonic()
-        attempts, rotations, last = 0, 0, ""
-        while attempts < 6:
+        deadline = t0 + self.max_wait_s
+        attempts, last = 0, ""
+        # spread load: each call starts on the next key (keys may belong to different organisations/limits)
+        self.idx = (self.idx + 1) % len(self.keys)
+        while time.monotonic() < deadline and attempts < 40:
             attempts += 1
+            now = time.monotonic()
+            ready = [i for i in range(len(self.keys)) if self.cool.get(i, 0.0) <= now and i not in self.dead]
+            if not ready:
+                live = [self.cool.get(i, now) for i in range(len(self.keys)) if i not in self.dead]
+                if not live:
+                    break
+                time.sleep(max(0.2, min(min(live) - now, deadline - now)))
+                continue
+            if self.idx not in ready:
+                self.idx = ready[0]
             key = self.keys[self.idx]
             try:
                 r = self.client.post(f"{self.base_url}/chat/completions", json=body,
                                      headers={"Authorization": f"Bearer {key}"})
             except httpx.HTTPError as e:
                 last = f"transport: {type(e).__name__}"
-                time.sleep(1.5 * attempts)
+                time.sleep(min(1.5 * attempts, 8))
                 continue
             if r.status_code == 200:
                 j = r.json()
                 u = j.get("usage", {})
                 text = j["choices"][0]["message"].get("content") or "{}"
+                self._save_idx()
                 return LLMResult(json.loads(text), int(u.get("prompt_tokens", 0)), int(u.get("completion_tokens", 0)),
                                  int((time.monotonic() - t0) * 1000), self.model)
             last = f"HTTP {r.status_code}: {r.text[:200]}"
-            if r.status_code in (401, 403, 429) and rotations < len(self.keys):
-                rotations += 1
+            if r.status_code == 429:
+                self.cool[self.idx] = time.monotonic() + self._retry_after(r)
                 self.idx = (self.idx + 1) % len(self.keys)
-                self._save_idx()
-                if r.status_code == 429 and rotations >= len(self.keys):
-                    time.sleep(min(20.0, 2.0 * attempts))
+                continue
+            if r.status_code in (401, 403):
+                self.dead.add(self.idx)
+                self.idx = (self.idx + 1) % len(self.keys)
                 continue
             if r.status_code >= 500 or (r.status_code == 400 and "json" in r.text.lower()):
-                time.sleep(0.8 * attempts)   # transient error or a rejected generation: retry the same request
+                time.sleep(min(0.8 * attempts, 5))   # transient error or a rejected generation: retry
                 continue
             break
         raise LLMError(last)
+
+    @staticmethod
+    def _retry_after(r: httpx.Response) -> float:
+        h = r.headers.get("retry-after")
+        try:
+            if h:
+                return max(0.5, float(h)) + 0.25
+        except ValueError:
+            pass
+        m = re.search(r"try again in (?:(\d+)m)?([\d.]+)s", r.text)
+        if m:
+            return (int(m.group(1) or 0) * 60 + float(m.group(2))) + 0.25
+        return 5.0
 
 
 class FakeLLM:

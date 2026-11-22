@@ -1,0 +1,41 @@
+CREATE GRAPH LedgerR2()
+
+CREATE SCHEMA_CHANGE JOB ledger_schema FOR GRAPH LedgerR2 {
+  ADD VERTEX Document (PRIMARY_ID doc_id STRING, title STRING, kind STRING, synthetic BOOL, approx_tokens INT) WITH primary_id_as_attribute="true";
+  ADD VERTEX Chunk (PRIMARY_ID chunk_id STRING, doc_id STRING, title STRING, ordinal INT, section STRING, text STRING, text_fold STRING) WITH primary_id_as_attribute="true";
+  ADD VERTEX Games (PRIMARY_ID games_id STRING, year INT, season STRING) WITH primary_id_as_attribute="true";
+  ADD VERTEX Sport (PRIMARY_ID name STRING, name_fold STRING) WITH primary_id_as_attribute="true";
+  ADD VERTEX Series (PRIMARY_ID series_key STRING, sport STRING, event_name STRING, season STRING) WITH primary_id_as_attribute="true";
+  ADD VERTEX Event (PRIMARY_ID doc_id STRING, title STRING, sport STRING, sport_fold STRING, event_name STRING, year INT, season STRING, games STRING, series_key STRING, venue STRING, date_text STRING, competitors INT, competitors_raw STRING, nations INT, is_team BOOL, kind STRING, prev_year INT, next_year INT, synthetic BOOL, medals_json STRING) WITH primary_id_as_attribute="true";
+  ADD VERTEX Athlete (PRIMARY_ID name STRING, name_key STRING) WITH primary_id_as_attribute="true";
+  ADD VERTEX Venue (PRIMARY_ID name STRING) WITH primary_id_as_attribute="true";
+  ADD VERTEX Film (PRIMARY_ID doc_id STRING, title STRING, title_key STRING, doc_title_key STRING, year INT, directors STRING, director_keys STRING, budget_low DOUBLE, budget_high DOUBLE, budget_ccy STRING, budget_raw STRING, gross_low DOUBLE, gross_high DOUBLE, gross_ccy STRING, gross_raw STRING, ratio DOUBLE) WITH primary_id_as_attribute="true";
+  ADD VERTEX Person (PRIMARY_ID name STRING, name_key STRING, doc_id STRING) WITH primary_id_as_attribute="true";
+  ADD VERTEX OfficeTerm (PRIMARY_ID term_id STRING, person STRING, person_key STRING, doc_id STRING, office STRING, office_key STRING, office_raw STRING, idx INT, term_start STRING, term_end STRING, start_iso STRING, end_iso STRING, days INT, predecessor STRING, successor STRING) WITH primary_id_as_attribute="true";
+  ADD VERTEX Work (PRIMARY_ID work_key STRING, item STRING, item_key STRING, year INT) WITH primary_id_as_attribute="true";
+  ADD VERTEX SourceRecord (PRIMARY_ID doc_id STRING, title STRING, descriptor STRING, authority INT, authority_label STRING, published_iso STRING, published_epoch INT, body STRING, events_csv STRING) WITH primary_id_as_attribute="true";
+  ADD VERTEX Claim (PRIMARY_ID claim_id STRING, source_doc STRING, source_descriptor STRING, source_title STRING, published_iso STRING, events_csv STRING, subject STRING, subject_fold STRING, attribute STRING, val STRING, val_fold STRING, population STRING, status STRING, basis STRING, authority INT, published_epoch INT, valid_from_epoch INT, refers_to_epoch INT, quote STRING, quote_fold STRING, record_fold STRING, supersedes STRING, derived_from STRING) WITH primary_id_as_attribute="true";
+
+  ADD DIRECTED EDGE PART_OF (FROM Event, TO Games);
+  ADD DIRECTED EDGE IN_SPORT (FROM Event, TO Sport);
+  ADD DIRECTED EDGE OF_SERIES (FROM Event, TO Series);
+  ADD DIRECTED EDGE HELD_AT (FROM Event, TO Venue);
+  ADD DIRECTED EDGE NEXT_EDITION (FROM Event, TO Event) WITH REVERSE_EDGE="PREV_EDITION";
+  ADD DIRECTED EDGE MEDAL (FROM Event, TO Athlete, colour STRING, slot INT, noc STRING, team BOOL) WITH REVERSE_EDGE="MEDAL_OF";
+  ADD DIRECTED EDGE RESULT (FROM Event, TO Athlete, rank_text STRING, noc STRING, mark STRING, flag STRING) WITH REVERSE_EDGE="RESULT_OF";
+  ADD DIRECTED EDGE DESCRIBED_BY (FROM Event, TO Document);
+  ADD DIRECTED EDGE HAS_CHUNK (FROM Document, TO Chunk);
+  ADD DIRECTED EDGE DIRECTED_BY (FROM Film, TO Person);
+  ADD DIRECTED EDGE HELD (FROM Person, TO OfficeTerm);
+  ADD DIRECTED EDGE MENTIONS (FROM Document, TO Work, section STRING, detail STRING) WITH REVERSE_EDGE="MENTIONED_IN";
+  ADD DIRECTED EDGE ASSERTS (FROM SourceRecord, TO Claim);
+  ADD DIRECTED EDGE ABOUT (FROM Claim, TO Event) WITH REVERSE_EDGE="CLAIMED_BY";
+  ADD DIRECTED EDGE SUPERSEDES (FROM Claim, TO Claim);
+  ADD DIRECTED EDGE DERIVED_FROM (FROM Claim, TO Claim);
+}
+RUN SCHEMA_CHANGE JOB ledger_schema
+
+CREATE SCHEMA_CHANGE JOB ledger_vector FOR GRAPH LedgerR2 {
+  ALTER VERTEX Chunk ADD VECTOR ATTRIBUTE emb(DIMENSION=384, METRIC="COSINE");
+}
+RUN SCHEMA_CHANGE JOB ledger_vector

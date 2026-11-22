@@ -1,0 +1,190 @@
+USE GRAPH LedgerR2
+
+CREATE OR REPLACE QUERY games_list() FOR GRAPH LedgerR2 {
+  SumAccum<INT> @n;
+  E = {Event.*};
+  G = SELECT g FROM E:ev -(PART_OF:x)- Games:g ACCUM g.@n += 1;
+  PRINT G;
+}
+
+CREATE OR REPLACE QUERY sport_list() FOR GRAPH LedgerR2 {
+  SetAccum<STRING> @seasons;
+  SumAccum<INT> @n;
+  E = {Event.*};
+  S = SELECT s FROM E:ev -(IN_SPORT:x)- Sport:s ACCUM s.@seasons += ev.season, s.@n += 1;
+  PRINT S;
+}
+
+CREATE OR REPLACE QUERY series_catalog(STRING sport_fold, STRING season) FOR GRAPH LedgerR2 {
+  SetAccum<INT> @years;
+  E = {Event.*};
+  S = SELECT s FROM E:ev -(OF_SERIES:x)- Series:s
+      WHERE (sport_fold == "" OR ev.sport_fold == sport_fold) AND (season == "" OR ev.season == season)
+      ACCUM s.@years += ev.year;
+  PRINT S;
+}
+
+CREATE OR REPLACE QUERY series_events(STRING series) FOR GRAPH LedgerR2 {
+  E = {Event.*};
+  R = SELECT ev FROM E:ev WHERE ev.series_key == series;
+  PRINT R;
+}
+
+CREATE OR REPLACE QUERY games_events(STRING games, STRING sport_fold) FOR GRAPH LedgerR2 {
+  E = {Event.*};
+  R = SELECT ev FROM E:ev WHERE ev.games == games AND (sport_fold == "" OR ev.sport_fold == sport_fold);
+  PRINT R;
+}
+
+CREATE OR REPLACE QUERY events_by_doc(SET<STRING> docs) FOR GRAPH LedgerR2 {
+  E = {Event.*};
+  R = SELECT ev FROM E:ev WHERE docs.contains(ev.doc_id);
+  PRINT R;
+}
+
+CREATE OR REPLACE QUERY medal_tally(STRING games, STRING sport_fold, STRING colour, BOOL individual_only) FOR GRAPH LedgerR2 {
+  MapAccum<STRING, SetAccum<STRING>> @@noc_events;
+  MapAccum<STRING, SetAccum<STRING>> @@ath_events;
+  MapAccum<STRING, SetAccum<STRING>> @@ath_noc;
+  SumAccum<INT> @@scanned;
+  E = {Event.*};
+  E = SELECT ev FROM E:ev
+      WHERE (games == "" OR ev.games == games) AND (sport_fold == "" OR ev.sport_fold == sport_fold)
+        AND NOT (individual_only AND ev.is_team)
+      ACCUM @@scanned += 1;
+  M = SELECT a FROM E:ev -(MEDAL:m)- Athlete:a
+      WHERE colour == "any" OR m.colour == colour
+      ACCUM
+        IF m.noc != "" THEN @@noc_events += (m.noc -> ev.doc_id + "|" + ev.event_name) END,
+        @@ath_events += (a.name -> ev.doc_id + "|" + ev.event_name),
+        @@ath_noc += (a.name -> m.noc);
+  PRINT @@scanned AS scanned, @@noc_events AS noc_events, @@ath_events AS ath_events, @@ath_noc AS ath_noc;
+}
+
+CREATE OR REPLACE QUERY extreme_event(STRING games, STRING sport_fold, STRING measure, STRING ord) FOR GRAPH LedgerR2 {
+  TYPEDEF TUPLE<STRING doc, STRING ev_name, INT val> Row;
+  HeapAccum<Row>(100, val DESC) @@by_desc;
+  HeapAccum<Row>(100, val ASC) @@by_asc;
+  SumAccum<INT> @@scanned;
+  SumAccum<INT> @@with_value;
+  E = {Event.*};
+  E = SELECT ev FROM E:ev WHERE ev.games == games AND (sport_fold == "" OR ev.sport_fold == sport_fold)
+      ACCUM
+        @@scanned += 1,
+        IF measure == "nations" AND ev.nations >= 0 THEN
+          @@with_value += 1, @@by_desc += Row(ev.doc_id, ev.event_name, ev.nations), @@by_asc += Row(ev.doc_id, ev.event_name, ev.nations)
+        END,
+        IF measure == "competitors" AND ev.competitors >= 0 THEN
+          @@with_value += 1, @@by_desc += Row(ev.doc_id, ev.event_name, ev.competitors), @@by_asc += Row(ev.doc_id, ev.event_name, ev.competitors)
+        END;
+  IF ord == "min" THEN
+    PRINT @@scanned AS scanned, @@with_value AS with_value, @@by_asc AS ranked;
+  ELSE
+    PRINT @@scanned AS scanned, @@with_value AS with_value, @@by_desc AS ranked;
+  END;
+}
+
+CREATE OR REPLACE QUERY repeat_winners(STRING sport_fold, STRING season, STRING colour, INT min_games, BOOL individual_only) FOR GRAPH LedgerR2 {
+  MapAccum<STRING, SetAccum<INT>> @@years;
+  MapAccum<STRING, SetAccum<STRING>> @@docs;
+  SetAccum<STRING> @@series;
+  E = {Event.*};
+  E = SELECT ev FROM E:ev
+      WHERE (sport_fold == "" OR ev.sport_fold == sport_fold) AND (season == "" OR ev.season == season)
+        AND NOT (individual_only AND ev.is_team)
+      ACCUM @@series += ev.series_key;
+  M = SELECT a FROM E:ev -(MEDAL:m)- Athlete:a
+      WHERE colour == "any" OR m.colour == colour
+      ACCUM @@years += (a.name + "||" + ev.series_key + "||" + ev.event_name + "||" + ev.sport + "||" + ev.season + "||" + m.noc -> ev.year),
+            @@docs += (a.name + "||" + ev.series_key + "||" + ev.event_name + "||" + ev.sport + "||" + ev.season + "||" + m.noc -> ev.doc_id);
+  PRINT @@series.size() AS series_scanned, @@years AS years, @@docs AS docs, min_games AS min_games;
+}
+
+CREATE OR REPLACE QUERY find_athletes(STRING pattern) FOR GRAPH LedgerR2 {
+  A = {Athlete.*};
+  R = SELECT a FROM A:a WHERE a.name_key LIKE pattern;
+  PRINT R;
+}
+
+CREATE OR REPLACE QUERY athlete_medals(SET<STRING> names) FOR GRAPH LedgerR2 {
+  TYPEDEF TUPLE<STRING athlete, STRING doc, STRING sport, STRING ev_name, INT year, STRING season, STRING colour, STRING noc, BOOL team> MRow;
+  ListAccum<MRow> @@rows;
+  A = {Athlete.*};
+  A = SELECT a FROM A:a WHERE names.contains(a.name);
+  R = SELECT ev FROM A:a -(MEDAL_OF:m)- Event:ev
+      ACCUM @@rows += MRow(a.name, ev.doc_id, ev.sport, ev.event_name, ev.year, ev.season, m.colour, m.noc, m.team OR ev.is_team);
+  PRINT @@rows AS rows;
+}
+
+CREATE OR REPLACE QUERY films_by_director(STRING pattern) FOR GRAPH LedgerR2 {
+  F = {Film.*};
+  R = SELECT f FROM F:f WHERE f.director_keys LIKE pattern;
+  PRINT R;
+}
+
+CREATE OR REPLACE QUERY films_by_title(STRING title_key) FOR GRAPH LedgerR2 {
+  F = {Film.*};
+  R = SELECT f FROM F:f WHERE f.title_key == title_key OR f.doc_title_key == title_key;
+  PRINT R;
+}
+
+CREATE OR REPLACE QUERY office_terms(STRING person_pattern, STRING office_pattern) FOR GRAPH LedgerR2 {
+  T = {OfficeTerm.*};
+  R = SELECT t FROM T:t WHERE t.person_key LIKE person_pattern AND (t.office_key LIKE office_pattern);
+  PRINT R;
+}
+
+CREATE OR REPLACE QUERY find_mentions(STRING item_key) FOR GRAPH LedgerR2 {
+  TYPEDEF TUPLE<STRING doc, STRING section, STRING item, INT year, STRING detail> MenRow;
+  ListAccum<MenRow> @@rows;
+  W = {Work.*};
+  W = SELECT w FROM W:w WHERE w.item_key == item_key;
+  D = SELECT d FROM W:w -(MENTIONED_IN:m)- Document:d
+      ACCUM @@rows += MenRow(d.doc_id, m.section, w.item, w.year, m.detail);
+  PRINT @@rows AS rows;
+}
+
+CREATE OR REPLACE QUERY find_text(STRING pattern, INT lim) FOR GRAPH LedgerR2 {
+  C = {Chunk.*};
+  R = SELECT c FROM C:c WHERE c.text_fold LIKE pattern LIMIT lim;
+  PRINT R;
+}
+
+CREATE OR REPLACE QUERY claims_for(SET<STRING> events, STRING person_pattern) FOR GRAPH LedgerR2 {
+  E = {Event.*};
+  E = SELECT ev FROM E:ev WHERE events.contains(ev.doc_id);
+  C1 = SELECT c FROM E:ev -(CLAIMED_BY:x)- Claim:c;
+  C2 = {Claim.*};
+  C2 = SELECT c FROM C2:c
+       WHERE person_pattern != "" AND (c.subject_fold LIKE person_pattern OR c.val_fold LIKE person_pattern
+             OR c.quote_fold LIKE person_pattern OR c.record_fold LIKE person_pattern);
+  C = C1 UNION C2;
+  PRINT C;
+}
+
+CREATE OR REPLACE QUERY source_records() FOR GRAPH LedgerR2 {
+  S = {SourceRecord.*};
+  PRINT S;
+}
+
+CREATE OR REPLACE QUERY doc_chunks(SET<STRING> docs) FOR GRAPH LedgerR2 {
+  C = {Chunk.*};
+  R = SELECT c FROM C:c WHERE docs.contains(c.doc_id);
+  PRINT R;
+}
+
+CREATE OR REPLACE QUERY chunk_search(LIST<FLOAT> query_vector, INT k) FOR GRAPH LedgerR2 SYNTAX v3 {
+  MapAccum<Vertex, Float> @@distances;
+  v = vectorSearch({Chunk.emb}, query_vector, k, {distance_map: @@distances});
+  PRINT v;
+  PRINT @@distances;
+}
+
+CREATE OR REPLACE QUERY graph_counts() FOR GRAPH LedgerR2 {
+  MapAccum<STRING, SumAccum<INT>> @@vertices;
+  V = {ANY};
+  V = SELECT v FROM V:v ACCUM @@vertices += (v.type -> 1);
+  PRINT @@vertices AS vertices;
+}
+
+INSTALL QUERY ALL
