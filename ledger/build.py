@@ -5,6 +5,8 @@ The claim cache data/cache/claims_raw.jsonl is committed so a rebuild spends no 
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import pickle
 import time
 from pathlib import Path
@@ -37,11 +39,18 @@ def build(corpus: str | Path, llm=None, with_vectors: bool = True, log=print) ->
     with open(GRAPH_PKL, "wb") as f:
         pickle.dump((g, claims), f)
     if with_vectors:
-        from ledger.embed import embed
-        t1 = time.time()
-        vecs = embed([c.section + ". " + c.text for c in g.chunks], batch_size=128)
-        np.save(VECTORS, vecs)
-        log(f"embedded {len(g.chunks)} chunks ({time.time() - t1:.0f}s)")
+        texts = [c.section + ". " + c.text for c in g.chunks]
+        digest = hashlib.sha256(("\n".join(texts) + "|" + settings.embed_model).encode("utf-8")).hexdigest()
+        meta_path = VECTORS.with_suffix(".meta.json")
+        cached = json.loads(meta_path.read_text()) if meta_path.exists() else {}
+        if VECTORS.exists() and cached.get("sha256") == digest:
+            log(f"chunk vectors reused ({len(texts)} chunks, sha256 {digest[:12]})")
+        else:
+            from ledger.embed import embed
+            t1 = time.time()
+            np.save(VECTORS, embed(texts, batch_size=128))
+            meta_path.write_text(json.dumps({"sha256": digest, "chunks": len(texts), "model": settings.embed_model}))
+            log(f"embedded {len(texts)} chunks ({time.time() - t1:.0f}s)")
     return g, claims, stats
 
 
