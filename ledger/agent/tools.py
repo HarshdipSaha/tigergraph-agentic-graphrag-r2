@@ -593,6 +593,20 @@ def source_claims(ctx: Ctx, a: dict) -> ToolOutput:
         out.status = "not_found"
         out.problems.append({"code": "no_claims", "slot": a.get("event") or person})
         return out
+    if rows and not article:
+        # Grounded by person only: the claims' own ABOUT edges name the event; attach its article when one event
+        # clearly dominates (the article is the organisers' tier-2 record of the event).
+        counts: dict[str, int] = {}
+        for r in rows:
+            for e in r["events"]:
+                counts[e] = counts.get(e, 0) + 1
+        if counts:
+            top = sorted(counts.items(), key=lambda kv: -kv[1])
+            if len(top) == 1 or top[0][1] > top[1][1]:
+                hit = ctx.db.events_by_doc(docs=[top[0][0]])
+                article = hit[0] if hit else None
+                if article:
+                    out.notes.append(f"Event inferred from the claims' graph links: {article['title']}.")
     summary = resolve_claims(rows, article, a.get("as_of"))
     out.data = {"event_doc": article["doc"] if article else None, "claims": len(rows), "summary": summary}
     out.evidence = summary["evidence"]

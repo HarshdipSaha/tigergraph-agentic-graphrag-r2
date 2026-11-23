@@ -96,9 +96,17 @@ The budget is at most plan + disambiguate + replan + compose; most structured qu
 ## Setup
 
 1. Python 3.12. Run `pip install -r requirements.txt` (exact pins).
-2. Copy `.env.example` to `.env` and fill in `TG_HOST` and `TG_SECRET`. Also set `TG_USERNAME`/`TG_PASSWORD`, which the first schema creation needs, and `GROQ_API_KEYS` (one key, or several comma-separated).
-3. `./build.sh corpus.jsonl`, then `./run.sh questions.jsonl answers.jsonl`.
-4. Public accuracy: `python scripts/check_public.py questions_public.jsonl answers_public.jsonl`. Metrics: `python scripts/metrics.py answers_public.jsonl answers_hidden.jsonl metrics.json`.
+2. In TigerGraph Savanna, create a workspace (we use TigerGraph 4.2.6 on TG-00), then **Database Secrets → Create
+   Secret** for that workspace. A Savanna database secret has full GSQL rights, so it is enough to create the graph,
+   load it and install the queries; no database username/password is needed.
+3. Copy `.env.example` to `.env` and fill in `TG_HOST` (the workspace's `https://tg-….i.tgcloud.io` address),
+   `TG_SECRET` and `GROQ_API_KEYS` (one key, or several comma-separated).
+4. `./build.sh corpus.jsonl` (first build: about 5 minutes to load and 6 minutes to install the 21 queries; chunk
+   embeddings are computed once and reused while the corpus is unchanged), then `./run.sh questions.jsonl answers.jsonl`.
+5. Public accuracy: `python scripts/check_public.py questions_public.jsonl answers_public.jsonl`. Metrics:
+   `python scripts/metrics.py answers_public.jsonl answers_hidden.jsonl metrics.json`. Artefact check (fields,
+   token sums, timings, trace ↔ query-log agreement, metrics recomputation):
+   `python scripts/verify_submission.py answers_public.jsonl answers_hidden.jsonl --metrics metrics.json`.
 
 Offline development and tests use the in-memory store, which implements the same queries and row shapes:
 `LEDGER_BACKEND=memory`, then `python -m pytest`. Traces from that store say `"tigergraph": false`.

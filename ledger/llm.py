@@ -21,6 +21,21 @@ from ledger.config import ROOT, settings
 _STATE = ROOT / ".llm_key_state.json"
 
 
+def _duration_s(s: str) -> float:
+    """Groq reset strings: '607ms', '7.66s', '1m2.5s', '46m4.8s'."""
+    s = s.strip()
+    if s.endswith("ms"):
+        return float(s[:-2]) / 1000
+    total, num = 0.0, ""
+    for ch in s:
+        if ch.isdigit() or ch == ".":
+            num += ch
+        else:
+            total += float(num or 0) * {"h": 3600, "m": 60, "s": 1}.get(ch, 0)
+            num = ""
+    return total + (float(num) if num else 0.0)
+
+
 @dataclass
 class LLMResult:
     data: Any                 # parsed JSON object
@@ -52,6 +67,7 @@ class ChatLLM:
         self.idx = self._load_idx()
         self.cool: dict[int, float] = {}     # key index -> monotonic time when it may be used again
         self.dead: set[int] = set()          # keys rejected with 401/403
+        self.budget: dict[int, tuple[int, float]] = {}   # key -> (remaining TPM tokens, monotonic reset time)
         self.max_wait_s = 300.0
 
     def _load_idx(self) -> int:
@@ -77,8 +93,7 @@ class ChatLLM:
         t0 = time.monotonic()
         deadline = t0 + self.max_wait_s
         attempts, last = 0, ""
-        # spread load: each call starts on the next key (keys may belong to different organisations/limits)
-        self.idx = (self.idx + 1) % len(self.keys)
+        need = int(len(system + user) / 3.2) + max_tokens     # what the provider counts against tokens-per-minute
         while time.monotonic() < deadline and attempts < 40:
             attempts += 1
             now = time.monotonic()
@@ -89,7 +104,15 @@ class ChatLLM:
                     break
                 time.sleep(max(0.2, min(min(live) - now, deadline - now)))
                 continue
-            if self.idx not in ready:
+            # Prefer a key whose last-reported tokens-per-minute headroom covers this request (or has reset since).
+            fits = [i for i in ready if self._headroom(i, now) >= need]
+            if fits:
+                self.idx = max(fits, key=lambda i: (self._headroom(i, now), -((i - self.idx - 1) % len(self.keys))))
+            else:
+                wake = min(self.budget.get(i, (0, now))[1] for i in ready)
+                if wake > now and wake < deadline:
+                    time.sleep(min(wake - now, 30.0))
+                    continue
                 self.idx = ready[0]
             key = self.keys[self.idx]
             try:
@@ -99,6 +122,7 @@ class ChatLLM:
                 last = f"transport: {type(e).__name__}"
                 time.sleep(min(1.5 * attempts, 8))
                 continue
+            self._note_budget(self.idx, r)
             if r.status_code == 200:
                 j = r.json()
                 u = j.get("usage", {})
@@ -120,6 +144,20 @@ class ChatLLM:
                 continue
             break
         raise LLMError(last)
+
+    def _headroom(self, i: int, now: float) -> int:
+        remaining, reset_at = self.budget.get(i, (10 ** 9, 0.0))
+        return 10 ** 9 if reset_at <= now else remaining
+
+    def _note_budget(self, i: int, r: httpx.Response) -> None:
+        rem = r.headers.get("x-ratelimit-remaining-tokens")
+        reset = r.headers.get("x-ratelimit-reset-tokens")
+        if rem is None:
+            return
+        try:
+            self.budget[i] = (int(float(rem)), time.monotonic() + _duration_s(reset or "0s"))
+        except ValueError:
+            pass
 
     @staticmethod
     def _retry_after(r: httpx.Response) -> float:

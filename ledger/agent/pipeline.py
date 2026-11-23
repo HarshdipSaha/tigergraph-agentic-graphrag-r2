@@ -106,9 +106,8 @@ class Agent:
             return "not_in_corpus", None, f"Nothing in the graph matches what the question asks for [{probs}].", []
         data, r = compose(self.llm, question, outputs)
         record_llm("compose", r)
-        if data.get("missing_values"):
-            trace_note = {"tool": "status_check", "tigergraph": False, "ms": 0, "missing_values": data["missing_values"][:6]}
-            add(trace_note)
+        add({"tool": "status_check", "tigergraph": False, "ms": 0, "asked_values": (data.get("asked_values") or [])[:6],
+             "missing_values": (data.get("missing_values") or [])[:6], "status": data["status"]})
         return data["status"], data["answer"], data["explanation"], data["citations"]
 
     @staticmethod
