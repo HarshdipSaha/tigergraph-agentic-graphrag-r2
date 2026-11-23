@@ -37,7 +37,8 @@ class Traced:
             step = {"tool": query, "tigergraph": self.store.is_tigergraph, "query": query,
                     "params": _loggable(meta.get("params", params)), "rows": len(rows), "ms": ms}
             if meta.get("request_id"):
-                step["request_id"] = meta["request_id"]
+                step["request_id"] = meta["request_id"]      # same id and timestamp as the query-log line
+                step["ts_utc"] = meta.get("ts_utc")
             self.on_step(step)
             return rows
         return call

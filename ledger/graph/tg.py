@@ -128,7 +128,7 @@ class TigerGraphStore:
                                for k, v in params.items()},
                     "ms": ms, "outcome": outcome}
             self._pending = line
-        return res, {"request_id": rid, "params": line["params"], "_line": line}
+        return res, {"request_id": rid, "ts_utc": ts, "params": line["params"], "_line": line}
 
     def _log(self, line: dict, rows: int) -> None:
         line["rows"] = rows

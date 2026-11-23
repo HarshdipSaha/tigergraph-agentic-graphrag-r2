@@ -44,7 +44,7 @@ class Agent:
             catalog = {"sports": ctx.sports(), "games": ctx.games()}
             r = make_plan(self.llm, question, catalog)
             record_llm("plan", r)
-            outputs = self._run(ctx, r.data.get("steps") or [], add)
+            outputs = self._run(ctx, r.data.get("steps") or [], add, trace)
             problems = [p for o in outputs for p in o.problems if p["code"] in REPLAN_CODES]
             useful = [o for o in outputs if o.status != "not_found" or o.evidence]
             if problems and useful:
@@ -54,7 +54,7 @@ class Agent:
                 obs = {"problems": problems[:4], "tools_run": [{"tool": o.tool, "args": o.args, "status": o.status} for o in outputs]}
                 r2 = make_plan(self.llm, question, catalog, observation=obs)
                 record_llm("replan", r2)
-                outputs2 = self._run(ctx, r2.data.get("steps") or [], add)
+                outputs2 = self._run(ctx, r2.data.get("steps") or [], add, trace)
                 if any(o.status != "not_found" for o in outputs2) or not any(o.status != "not_found" for o in outputs):
                     outputs = outputs2
             status, answer, explanation, citations = self._finish(ctx, question, outputs, add, record_llm)
@@ -74,15 +74,18 @@ class Agent:
             "latency_ms": latency, "trace": trace, "certificate": cert,
         }
 
-    def _run(self, ctx: Ctx, steps: list[dict], add) -> list[ToolOutput]:
+    def _run(self, ctx: Ctx, steps: list[dict], add, trace: list[dict]) -> list[ToolOutput]:
         outs = []
         for s in steps[:MAX_STEPS]:
             tool = TOOLS.get(s.get("tool"))
             if tool is None:
                 continue
             t = time.monotonic()
+            before = len(trace)
             o = tool(ctx, dict(s.get("args") or {}))
-            add({"tool": f"tool:{o.tool}", "tigergraph": False, "ms": int((time.monotonic() - t) * 1000),
+            total = int((time.monotonic() - t) * 1000)
+            nested = sum(x.get("ms", 0) for x in trace[before:])   # graph and LLM calls already have their own steps
+            add({"tool": f"tool:{o.tool}", "tigergraph": False, "ms": max(0, total - nested),
                  "args": {k: v for k, v in o.args.items() if v not in (None, "", [])}, "status": o.status,
                  **({"problems": [p["code"] for p in o.problems]} if o.problems else {})})
             outs.append(o)

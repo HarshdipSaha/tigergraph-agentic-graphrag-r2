@@ -46,6 +46,14 @@ def test_trend_is_rendered_from_graph_rows_with_one_llm_call(store):
     assert any(s["tool"] == "series_events" for s in a["trace"])
 
 
+def test_step_times_do_not_double_count(store):
+    llm = FakeLLM([plan(("event_results", {"sport": "Rowing", "event": "Men's single sculls", "season": "Summer",
+                                           "fields": ["nations"]}))])
+    a = Agent(store, llm).answer("t", "q")
+    assert sum(s["ms"] for s in a["trace"]) <= a["latency_ms"] + 5
+    assert [s["step"] for s in a["trace"]] == list(range(1, len(a["trace"]) + 1))
+
+
 def test_missing_edition_is_partial(store):
     llm = FakeLLM([plan(("event_results", {"sport": "Rowing", "event": "Men's single sculls", "season": "Summer",
                                            "years": [2012, 2016], "fields": ["gold"]}))])
