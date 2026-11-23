@@ -14,6 +14,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+import httpx
+
 from ledger.config import settings
 from ledger.text import fold, name_key
 
@@ -59,6 +61,42 @@ def _block(res: list[dict], key: str) -> Any:
     return None
 
 
+class RestppQueryRunner:
+    """Runs installed queries as JSON POSTs to RESTPP with a bearer token.
+
+    pyTigerGraph 2.0.4 builds the query string without escaping `%`, so LIKE patterns such as "%tolliver%" arrive
+    garbled and match nothing; a JSON body carries every parameter (patterns, sets, vectors) exactly as written."""
+
+    def __init__(self, conn):
+        self.conn = conn
+        self.http = httpx.Client(timeout=60.0)
+        self.base = settings.tg_host.rstrip("/") + f"/restpp/query/{settings.tg_graph}/"
+        self.token = self._mint()
+
+    def _mint(self) -> str:
+        tok = self.conn.getToken(settings.tg_secret) if settings.tg_secret else self.conn.getToken()
+        if isinstance(tok, (tuple, list)):
+            tok = tok[0]
+        if isinstance(tok, dict):
+            tok = tok.get("token", "")
+        return str(tok)
+
+    def runInstalledQuery(self, name: str, params: dict, timeout: int = 30000) -> list[dict]:
+        for attempt in (1, 2):
+            r = self.http.post(self.base + name, json=params, timeout=timeout / 1000 + 15,
+                               headers={"Authorization": f"Bearer {self.token}", "GSQL-TIMEOUT": str(timeout)})
+            if r.status_code in (401, 403) and attempt == 1:
+                self.token = self._mint()      # token expired or rotated: mint once more and retry
+                continue
+            if r.status_code >= 400:
+                raise RuntimeError(f"RESTPP {name}: HTTP {r.status_code}: {r.text[:200]}")
+            j = r.json()
+            if j.get("error"):
+                raise RuntimeError(f"RESTPP {name}: {j.get('message', '')[:200]}")
+            return j.get("results", [])
+        raise RuntimeError(f"RESTPP {name}: unauthorized")
+
+
 class TigerGraphStore:
     is_tigergraph = True
 
@@ -70,7 +108,7 @@ class TigerGraphStore:
 
     @classmethod
     def from_settings(cls) -> "TigerGraphStore":
-        return cls(connect())
+        return cls(RestppQueryRunner(connect()))
 
     # ------------------------------------------------------------------ plumbing
     def _call(self, query: str, params: dict, timeout_ms: int = 30000) -> tuple[list[dict], dict]:
@@ -206,7 +244,8 @@ class TigerGraphStore:
         def money(p):
             if not a.get(p + "_raw"):
                 return None
-            return {"low": a[p + "_low"], "high": a[p + "_high"], "currency": a[p + "_ccy"], "raw": a[p + "_raw"]}
+            return {"low": float(a[p + "_low"]), "high": float(a[p + "_high"]), "currency": a[p + "_ccy"],
+                    "raw": a[p + "_raw"]}
         return {"doc": a["doc_id"], "title": a["title"], "year": _opt(a["year"]),
                 "directors": [d for d in a["directors"].split("|") if d], "budget": money("budget"),
                 "gross": money("gross"), "gross_to_budget": None if a["ratio"] is None or a["ratio"] < 0 else a["ratio"]}

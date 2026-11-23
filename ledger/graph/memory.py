@@ -150,7 +150,7 @@ class MemoryStore:
                 if k and k in name_key(r.athlete) and r.athlete not in seen:
                     counts[r.athlete] += 1
                     seen.add(r.athlete)
-        return [{"athlete": a, "events": n} for a, n in sorted(counts.items())]
+        return [{"athlete": a, "events": 0} for a in sorted(counts)]   # same row shape as the installed query
 
     def q_athlete_medals(self, athletes: list[str]) -> list[dict]:
         want = {name_key(a) for a in athletes}

@@ -62,15 +62,18 @@ def main() -> int:
         print("installing queries (one INSTALL for all) ...")
         print(conn.gsql((GRAPH_DIR / "queries.gsql").read_text(encoding="utf-8")))
         print(f"installed in {time.time() - t:.0f}s")
-    for _ in range(60):
+    # TigerGraph 4.2 reports {"NeedRebuildServers": [...]}: an empty list means the HNSW index is up to date.
+    for i in range(60):
         try:
             st = conn.getVectorIndexStatus()
-            if "Ready" in str(st) or "ready" in str(st):
-                break
-            print("vector index:", st)
         except Exception as e:
             print("vector index status unavailable:", type(e).__name__)
             break
+        pending = st.get("NeedRebuildServers") if isinstance(st, dict) else None
+        if pending == [] or "ready" in str(st).lower():
+            print(f"vector index ready ({st})")
+            break
+        print("vector index rebuilding:", st)
         time.sleep(10)
     counts = graph_counts(conn)
     json_dump(ROOT / "results" / "graph_counts.json", counts)
