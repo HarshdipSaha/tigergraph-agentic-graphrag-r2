@@ -1,0 +1,43 @@
+{
+ "vertices": {
+  "Claim": 107,
+  "SourceRecord": 39,
+  "Work": 628,
+  "Series": 688,
+  "Sport": 53,
+  "Games": 23,
+  "Document": 3530,
+  "Chunk": 39323,
+  "Event": 2750,
+  "Athlete": 11104,
+  "Venue": 420,
+  "Film": 549,
+  "Person": 551,
+  "OfficeTerm": 239
+ },
+ "edges": {
+  "PART_OF": 2750,
+  "IN_SPORT": 2750,
+  "OF_SERIES": 2750,
+  "HELD_AT": 2675,
+  "NEXT_EDITION": 1651,
+  "PREV_EDITION": 1651,
+  "MEDAL": 11197,
+  "MEDAL_OF": 11197,
+  "RESULT": 3740,
+  "RESULT_OF": 3740,
+  "DESCRIBED_BY": 2750,
+  "HAS_CHUNK": 39323,
+  "DIRECTED_BY": 563,
+  "HELD": 202,
+  "MENTIONS": 639,
+  "MENTIONED_IN": 639,
+  "ASSERTS": 107,
+  "ABOUT": 117,
+  "CLAIMED_BY": 117,
+  "SUPERSEDES": 17,
+  "DERIVED_FROM": 8
+ },
+ "vertices_total": 60004,
+ "edges_total": 88583
+}

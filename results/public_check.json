@@ -1,0 +1,255 @@
+{
+ "accuracy_pct": 94.3,
+ "rows": [
+  {
+   "qid": "r2-pub-001",
+   "score": 1.0,
+   "why": "25/25 facts"
+  },
+  {
+   "qid": "r2-pub-002",
+   "score": 1.0,
+   "why": "9/9 facts"
+  },
+  {
+   "qid": "r2-pub-003",
+   "score": 0.0,
+   "why": "status not_in_corpus != answered"
+  },
+  {
+   "qid": "r2-pub-004",
+   "score": 1.0,
+   "why": "8/8 facts"
+  },
+  {
+   "qid": "r2-pub-005",
+   "score": 1.0,
+   "why": "8/8 facts"
+  },
+  {
+   "qid": "r2-pub-006",
+   "score": 1.0,
+   "why": "2/2 facts"
+  },
+  {
+   "qid": "r2-pub-007",
+   "score": 1.0,
+   "why": "2/2 facts"
+  },
+  {
+   "qid": "r2-pub-008",
+   "score": 1.0,
+   "why": "9/9 facts"
+  },
+  {
+   "qid": "r2-pub-009",
+   "score": 1.0,
+   "why": "18/18 facts"
+  },
+  {
+   "qid": "r2-pub-010",
+   "score": 1.0,
+   "why": "16/16 facts"
+  },
+  {
+   "qid": "r2-pub-011",
+   "score": 1.0,
+   "why": "18/18 facts"
+  },
+  {
+   "qid": "r2-pub-012",
+   "score": 1.0,
+   "why": "18/18 facts"
+  },
+  {
+   "qid": "r2-pub-013",
+   "score": 1.0,
+   "why": "21/21 facts"
+  },
+  {
+   "qid": "r2-pub-014",
+   "score": 1.0,
+   "why": "12/12 facts"
+  },
+  {
+   "qid": "r2-pub-015",
+   "score": 1.0,
+   "why": "9/9 facts"
+  },
+  {
+   "qid": "r2-pub-016",
+   "score": 1.0,
+   "why": "18/18 facts"
+  },
+  {
+   "qid": "r2-pub-017",
+   "score": 1.0,
+   "why": "1/1 facts"
+  },
+  {
+   "qid": "r2-pub-018",
+   "score": 1.0,
+   "why": "2/2 facts"
+  },
+  {
+   "qid": "r2-pub-019",
+   "score": 1.0,
+   "why": "2/2 facts"
+  },
+  {
+   "qid": "r2-pub-020",
+   "score": 0.5,
+   "why": "judge: The answer correctly states the disqualification reason and that medals were reallocated, but it omits the specific athletes who received the gold, silver, and "
+  },
+  {
+   "qid": "r2-pub-021",
+   "score": 1.0,
+   "why": "judge: The system answer includes the exact reason (gusts above 40\u202fkm/h) and the duration (two hours) matching the reference, with no contradictory information."
+  },
+  {
+   "qid": "r2-pub-022",
+   "score": 1.0,
+   "why": "judge: The system answer correctly states that Romankov was absent because he did not compete due to the Soviet boycott, matching the reference and containing no contr"
+  },
+  {
+   "qid": "r2-pub-023",
+   "score": 1.0,
+   "why": "judge: The system answer correctly states that Lyles won because his time was 9.784\u202fs versus Thompson's 9.789\u202fs, a 5\u202fms advantage, matching the reference without contr"
+  },
+  {
+   "qid": "r2-pub-024",
+   "score": 1.0,
+   "why": "judge: The system answer includes all key facts: six finalists with top-25 all-time marks, a 0.11\u202fs gap between the fastest (Kerley 9.76) and slowest (Bednarek 9.87), "
+  },
+  {
+   "qid": "r2-pub-025",
+   "score": 1.0,
+   "why": "2/2 facts"
+  },
+  {
+   "qid": "r2-pub-026",
+   "score": 1.0,
+   "why": "2/2 facts"
+  },
+  {
+   "qid": "r2-pub-027",
+   "score": 1.0,
+   "why": "2/2 facts"
+  },
+  {
+   "qid": "r2-pub-028",
+   "score": 1.0,
+   "why": "not_in_corpus matched"
+  },
+  {
+   "qid": "r2-pub-029",
+   "score": 1.0,
+   "why": "7/7 facts"
+  },
+  {
+   "qid": "r2-pub-030",
+   "score": 1.0,
+   "why": "1/1 facts"
+  },
+  {
+   "qid": "r2-pub-031",
+   "score": 1.0,
+   "why": "not_in_corpus matched"
+  },
+  {
+   "qid": "r2-pub-032",
+   "score": 1.0,
+   "why": "12/12 facts"
+  },
+  {
+   "qid": "r2-pub-033",
+   "score": 1.0,
+   "why": "2/2 facts"
+  },
+  {
+   "qid": "r2-pub-034",
+   "score": 1.0,
+   "why": "9/9 facts"
+  },
+  {
+   "qid": "r2-pub-035",
+   "score": 1.0,
+   "why": "2/2 facts"
+  },
+  {
+   "qid": "r2-pub-036",
+   "score": 1.0,
+   "why": "1/1 facts"
+  },
+  {
+   "qid": "r2-pub-037",
+   "score": 1.0,
+   "why": "1/1 facts"
+  },
+  {
+   "qid": "r2-pub-038",
+   "score": 1.0,
+   "why": "1/1 facts"
+  },
+  {
+   "qid": "r2-pub-039",
+   "score": 1.0,
+   "why": "judge: The system correctly identifies Aur\u00e9lien Bouchardy as the bronze position holder and notes the provisional nature of the display, matching the reference without"
+  },
+  {
+   "qid": "r2-pub-040",
+   "score": 1.0,
+   "why": "judge: The system answer correctly provides the confirmed bronze medalist Sipho Asante-Mensah (RSA) and the effective date and time (23 July 2028 at 22:15 PDT), matchi"
+  },
+  {
+   "qid": "r2-pub-041",
+   "score": 1.0,
+   "why": "judge: The system answer correctly states that the blog does not supersede the jury's signed result, identifies the jury decision as the authoritative source dated Jul"
+  },
+  {
+   "qid": "r2-pub-042",
+   "score": 1.0,
+   "why": "2/2 facts"
+  },
+  {
+   "qid": "r2-pub-043",
+   "score": 1.0,
+   "why": "judge: The system answer includes all key facts: it states the answer is No, explains the July 27 entry is a superseded draft, and correctly identifies the signed July"
+  },
+  {
+   "qid": "r2-pub-044",
+   "score": 1.0,
+   "why": "judge: The system answer correctly states the venue as Carson Velodrome and provides the effective date of July 1, 2028, matching the reference without any contradicti"
+  },
+  {
+   "qid": "r2-pub-045",
+   "score": 0.667,
+   "why": "2/3 facts"
+  },
+  {
+   "qid": "r2-pub-046",
+   "score": 1.0,
+   "why": "not_in_corpus matched"
+  },
+  {
+   "qid": "r2-pub-047",
+   "score": 1.0,
+   "why": "judge: The answer correctly explains that the newsletter's 42 refers to registered entry slots, while the article's 40 refers to confirmed competitors, matching the re"
+  },
+  {
+   "qid": "r2-pub-048",
+   "score": 0.0,
+   "why": "status answered != partial"
+  },
+  {
+   "qid": "r2-pub-049",
+   "score": 1.0,
+   "why": "not_in_corpus matched"
+  },
+  {
+   "qid": "r2-pub-050",
+   "score": 1.0,
+   "why": "judge: The system answer correctly states that the absence of a log entry does not prove that no equipment pause occurred, matching the reference's key fact and adding"
+  }
+ ]
+}
