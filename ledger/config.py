@@ -10,6 +10,15 @@ from dotenv import load_dotenv
 ROOT = Path(__file__).resolve().parent.parent
 load_dotenv(ROOT / ".env")
 
+# Allow Streamlit Cloud st.secrets to populate missing env vars before Settings() is instantiated.
+try:
+    import streamlit as _st
+    for _k, _v in _st.secrets.items():
+        if isinstance(_v, (str, int, float, bool)) and _k not in os.environ:
+            os.environ[_k] = str(_v)
+except Exception:
+    pass
+
 
 def _keys(*names: str) -> list[str]:
     for n in names:
