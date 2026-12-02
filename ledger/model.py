@@ -107,6 +107,7 @@ class OfficeTerm:
     days: Optional[int] = None
     predecessor: str = ""
     successor: str = ""
+    alias: str = ""      # the article title, when it differs from the infobox name
 
 
 @dataclass(frozen=True)

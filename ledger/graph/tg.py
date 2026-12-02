@@ -7,6 +7,7 @@ request id, so submitted traces can be matched line by line against this log.
 from __future__ import annotations
 
 import json
+import os
 import threading
 import time
 import uuid
@@ -19,7 +20,7 @@ import httpx
 from ledger.config import settings
 from ledger.text import fold, name_key
 
-LOG = settings.logs_dir / "tg_query_log.jsonl"
+LOG = Path(os.getenv("TG_QUERY_LOG", "")) if os.getenv("TG_QUERY_LOG") else settings.logs_dir / "tg_query_log.jsonl"
 
 
 def connect(graph: str | None = None):

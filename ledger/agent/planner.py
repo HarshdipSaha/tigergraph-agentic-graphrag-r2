@@ -21,11 +21,14 @@ YEARS = {"type": ["array", "null"], "items": {"type": "integer"}}
 
 TOOL_SPECS: dict[str, tuple[str, dict]] = {
     "event_results": ("One Olympic event across editions: winners/medallists, nations, competitors, venue, date. "
-                      "Use years for specific editions, year_from/year_to for a range, relative_to+direction for "
+                      "Use years for one or more specific editions, year_from AND year_to for a bounded range, year_from alone only "
+                      "when the range is open-ended, relative_to+direction for "
                       "'the Games held immediately after/before YEAR', or no year for every edition in the corpus. "
                       "With fields nations/competitors over several editions it also returns the editions with the "
-                      "most and the fewest, so no other tool is needed for trends.",
-                      {"sport": S, "event": S, "season": SEASON, "years": YEARS, "year": I, "year_from": I, "year_to": I,
+                      "most and the fewest, so no other tool is needed for trends. fields nations = the NUMBER of "
+                      "competing nations; set with_nations true to get the country of each medallist. Needs one "
+                      "event; for several or all events of a sport use sport_events.",
+                      {"sport": S, "event": S, "season": SEASON, "years": YEARS, "year_from": I, "year_to": I,
                        "relative_to": I, "direction": {"type": ["string", "null"], "enum": ["next", "previous", None]},
                        "fields": FIELDS, "with_nations": B}),
     "sport_events": ("Every event of one sport at one Games, optionally only events where a nation (IOC code) won a "
@@ -83,23 +86,30 @@ def _tool_schema(name: str, props: dict) -> dict:
                                     "properties": props}}}
 
 
-PLAN_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["steps"],
-               "properties": {"steps": {"type": "array", "items": {"anyOf": [
-                   _tool_schema(n, p) for n, (_, p) in TOOL_SPECS.items()]}}}}
+PLAN_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["answer_form", "steps"],
+               "properties": {"answer_form": {"type": "string", "enum": ["rows", "sentence"]},
+                              "steps": {"type": "array", "items": {"anyOf": [
+                                  _tool_schema(n, p) for n, (_, p) in TOOL_SPECS.items()]}}}}
 
 EXAMPLES = """Examples (invented, not from any test set):
 Q: Which sailing class had the fewest competing nations at the 2012 Games?
-{"steps":[{"tool":"extreme_event","args":{"sport":"Sailing","year":2012,"season":"Summer","measure":"nations","order":"min"}}]}
+{"answer_form":"rows","steps":[{"tool":"extreme_event","args":{"sport":"Sailing","year":2012,"season":"Summer","measure":"nations","order":"min"}}]}
 Q: List each Games' winner of the women's pole vault from 2000 on, plus the number of nations each time.
-{"steps":[{"tool":"event_results","args":{"sport":"Athletics","event":"Women's pole vault","season":"Summer","year_from":2000,"fields":["gold","nations"]}}]}
+{"answer_form":"rows","steps":[{"tool":"event_results","args":{"sport":"Athletics","event":"Women's pole vault","season":"Summer","year_from":2000,"fields":["gold","nations"]}}]}
+Q: Give the men's discus champions between 1996 and 2008 and which country each represented.
+{"answer_form":"rows","steps":[{"tool":"event_results","args":{"sport":"Athletics","event":"Men's discus throw","season":"Summer","year_from":1996,"year_to":2008,"fields":["gold"],"with_nations":true}}]}
+Q: Which fencing events at the 2012 Games did Italy win?
+{"answer_form":"rows","steps":[{"tool":"sport_events","args":{"sport":"Fencing","year":2012,"season":"Summer","nation":"ITA","colour":"gold"}}]}
+Q: A swimmer won the 200 metres butterfly in 2004. Did that swimmer take it again at a later Games?
+{"answer_form":"sentence","steps":[{"tool":"athlete_medals","args":{"athlete":"Jonas Brandt","sport":"Swimming","colour":"gold"}}]}
 Q: Who took gold in the men's moguls at the Winter Games right after 2006?
-{"steps":[{"tool":"event_results","args":{"sport":"Freestyle skiing","event":"Men's moguls","season":"Winter","relative_to":2006,"direction":"next","fields":["gold"]}}]}
+{"answer_form":"rows","steps":[{"tool":"event_results","args":{"sport":"Freestyle skiing","event":"Men's moguls","season":"Winter","relative_to":2006,"direction":"next","fields":["gold"]}}]}
 Q: Which swimmers won two or more golds at the 2008 Olympics, and how many each?
-{"steps":[{"tool":"medal_table","args":{"sport":"Swimming","year":2008,"season":"Summer","colour":"gold","group_by":"athlete","output":"at_least","min_count":2}}]}
+{"answer_form":"rows","steps":[{"tool":"medal_table","args":{"sport":"Swimming","year":2008,"season":"Summer","colour":"gold","group_by":"athlete","output":"at_least","min_count":2}}]}
 Q: Why was the 1996 men's road race restarted?
-{"steps":[{"tool":"read_text","args":{"subject_type":"event","sport":"Cycling","event":"Men's individual road race","year":1996,"season":"Summer","name":null,"query":"race restarted reason"}}]}
+{"answer_form":"sentence","steps":[{"tool":"read_text","args":{"subject_type":"event","sport":"Cycling","event":"Men's individual road race","year":1996,"season":"Summer","name":null,"query":"race restarted reason"}}]}
 Q: According to the LA 2028 records, who was officially third in the women's 200 metres, and was any report different?
-{"steps":[{"tool":"source_claims","args":{"sport":"Athletics","event":"Women's 200 metres","year":2028,"topic":"third place / bronze","demand":"official"}}]}"""
+{"answer_form":"sentence","steps":[{"tool":"source_claims","args":{"sport":"Athletics","event":"Women's 200 metres","year":2028,"topic":"third place / bronze","demand":"official"}}]}"""
 
 
 def plan_system(catalog: dict) -> str:
@@ -122,15 +132,24 @@ Rules:
 - medal_table output: top for "which nation/athlete won the most"; distinct for "how many different nations/athletes
   won ... and which"; at_least for thresholds ("three or more"); ranking for full tables.
 - If the question asks about editions that may not exist, still plan the lookup; the graph decides.
+- A range with two ends ("from X to Y", "between X and Y") sets both year_from and year_to.
+- answer_form rows: the tool's rows, as they are, are exactly what was asked for (a lookup, list, ranking or
+  trend). answer_form sentence: the rows are only evidence and must be read to answer, as in yes/no questions,
+  "did they ... again, and when", comparisons, differences or totals, or one item picked out of a longer list.
+- A question about what one named athlete won or did again plans athlete_medals, not a list of all winners.
 - "individual" events exclude team/relay events: set individual_only.
-- athlete_medals lists the medals where the infobox names the athlete; set include_team only if the question asks
-  about team or relay medals.
+- athlete_medals lists the medals where the infobox names the athlete; set include_team to true only if the
+  question itself says team or relay. A general "which medals" question keeps it null, and leaves sport, year,
+  season and colour null unless the question states them.
 - films needs director (full name) or title.
 - For questions about why/how something happened, plan read_text (optionally after a lookup).
 - Any question about what a document reports or claims (newsletter, blog, bulletin, headline, scoreboard, jury,
   schedule, ticket, registration, entry list, federation notice, operations log, inquiry, split, timing) or about
   provisional / official / confirmed / superseded values plans source_claims. These source documents exist only
-  for the LA 2028 Games, even when the question does not say so. Add read_text only for an event article's story.
+  for the LA 2028 Games, even when the question does not say so. Never use source_claims for an earlier Games:
+  there "why" questions use read_text. Add read_text only for an event article's story.
+- In source_claims fill every detail the question gives: person for each named individual, sport and event, and
+  as_of when it asks about a date or about something published on a date.
 - Unused arguments are null.
 
 Sports in the graph (seasons): {sports}

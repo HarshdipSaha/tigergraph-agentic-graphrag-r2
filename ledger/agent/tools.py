@@ -37,10 +37,11 @@ class ToolOutput:
 class Ctx:
     """Per-question context: the traced store, the LLM (for disambiguation), and the step recorder."""
 
-    def __init__(self, db, llm, question: str, record_llm: Callable[[str, Any], None]):
+    def __init__(self, db, llm, question: str, record_llm: Callable[[str, Any], None],
+                 catalog: Optional[dict] = None):
         self.db, self.llm, self.question, self.record_llm = db, llm, question, record_llm
-        self._games: Optional[list[dict]] = None
-        self._sports: Optional[list[dict]] = None
+        self._games: Optional[list[dict]] = (catalog or {}).get("games")      # read once per run (Agent.warm)
+        self._sports: Optional[list[dict]] = (catalog or {}).get("sports")
 
     def games(self) -> list[dict]:
         if self._games is None:
@@ -144,6 +145,11 @@ def _fmt_names(row: dict, colour: str) -> Any:
     return names or None
 
 
+def _empty(row: dict, fields: list[str]) -> bool:
+    keys = [k for f in fields for k in (COLOURS if f == "medallists" else (f,))]
+    return all(row.get(k) in (None, "", []) for k in keys)
+
+
 # ---------------------------------------------------------------------------------------------------- tools
 
 def event_results(ctx: Ctx, a: dict) -> ToolOutput:
@@ -211,6 +217,12 @@ def event_results(ctx: Ctx, a: dict) -> ToolOutput:
     if missing and table:
         out.status = "partial"
         out.problems.append({"code": "missing_years", "years": missing})
+    elif table and all(_empty(r, fields) for r in table):
+        # the infobox has none of the asked values: hand the article text to compose, which answers or abstains
+        out.status = "no_value"
+        out.notes.append(f"The infobox holds no {', '.join(fields)} value; read the article passages.")
+        out.evidence = [{"kind": "passage", "doc": c["doc"], "title": c["title"], "section": c["section"], "text": c["text"]}
+                        for c in ctx.db.doc_chunks(docs=out.citations[:3])]
     elif not table:
         out.status = "not_found"
         out.problems.append({"code": "missing_years" if requested else "no_rows", "years": missing,
@@ -391,16 +403,17 @@ def films(ctx: Ctx, a: dict) -> ToolOutput:
             out.status = "not_found"
             out.problems = [{"code": "no_film", "slot": a["title"],
                              "mentioned_in": sorted({m["doc"] for m in ments} | {t["doc"] for t in texts})}]
-            out.evidence = [{"kind": "list_item", **m} for m in ments] + [
-                {"kind": "passage", "doc": t["doc"], "title": t["title"], "section": t["section"],
-                 "text": _window(t["text"], a["title"])} for t in texts]
-            out.notes.append(f"No article for {a['title']!r}; it is only mentioned inside other articles (evidence).")
+            out.evidence = _mention_evidence(ctx, ments, texts, a["title"])
+            out.notes.append(f"No article for {a['title']!r}; it is only mentioned inside other articles (evidence). "
+                             "A list item's section heading says what the list is: an item under 'Films directed by "
+                             "X' was directed by X, whatever article the list sits in.")
             return out
     if a.get("released_before"):
         rows = [r for r in rows if r["year"] and r["year"] < a["released_before"]]
     if a.get("released_after"):
         rows = [r for r in rows if r["year"] and r["year"] > a["released_after"]]
     metric = a.get("metric")
+    compared = [r["doc"] for r in rows] if metric and (a.get("op") or a.get("sort")) else []
 
     def val(r):
         if metric == "gross_to_budget":
@@ -431,7 +444,7 @@ def films(ctx: Ctx, a: dict) -> ToolOutput:
         item["doc"] = r["doc"]
         table.append(item)
     out.data = {"rows": table, "metric": metric}
-    out.citations = [r["doc"] for r in table]
+    out.citations = list(dict.fromkeys([r["doc"] for r in table] + (compared if table else [])))
     if a.get("title") and table and metric in (None, "budget", "gross"):
         field_name = metric or None
         if field_name and table[0].get(field_name) is None:
@@ -483,15 +496,67 @@ def office_terms(ctx: Ctx, a: dict) -> ToolOutput:
     return out
 
 
+def _mention_evidence(ctx: Ctx, ments: list[dict], texts: list[dict], name: str) -> list[dict]:
+    """List items and literal passages that mention a name, each tagged with the title of the article it sits in,
+    plus that article's lead passage (which says who or what the article is about)."""
+    docs = list(dict.fromkeys([m["doc"] for m in ments] + [t["doc"] for t in texts]))[:4]
+    leads: dict[str, dict] = {}
+    if docs:
+        for c in ctx.db.doc_chunks(docs=docs):
+            if c["doc"] not in leads:
+                leads[c["doc"]] = c
+    ev: list[dict] = []
+    for m in ments:
+        ev.append({"kind": "list_item", "article_title": leads.get(m["doc"], {}).get("title"), **m})
+    for t in texts:
+        ev.append({"kind": "passage", "doc": t["doc"], "title": t["title"], "section": t["section"],
+                   "text": _window(t["text"], name)})
+    for d, c in leads.items():
+        ev.append({"kind": "passage", "doc": d, "title": c["title"], "section": (c["section"] or "lead") + " (article lead)",
+                   "text": c["text"][:500]})
+    return ev
+
+
+def hybrid_passages(ctx: Ctx, phrases: list[str], query: str = "", k: int = 6) -> list[dict]:
+    """Hybrid retrieval inside TigerGraph: literal phrase hits (find_text) and nearest chunk vectors (chunk_search),
+    fused by reciprocal rank. Used when no structured subject could be grounded."""
+    lists: list[list[dict]] = []
+    for ph in [p for p in dict.fromkeys(phrases) if p and len(p.strip()) >= 3][:2]:
+        lists.append([dict(h, _phrase=ph) for h in ctx.db.find_text(phrase=ph, limit=20)])
+    qv = embed([ctx.question + (" " + query if query else "")])[0]
+    lists.append(ctx.db.chunk_search(vector=[float(x) for x in qv], k=8))
+    score: dict[str, float] = {}
+    keep: dict[str, dict] = {}
+    for lst in lists:
+        for rank, c in enumerate(lst):
+            cid = c.get("chunk") or f"{c['doc']}#{c.get('section')}"
+            score[cid] = score.get(cid, 0.0) + 1.0 / (60 + rank)
+            keep.setdefault(cid, c)
+    top = sorted(score, key=lambda c: -score[c])[:k]
+    return [{"kind": "passage", "doc": keep[c]["doc"], "title": keep[c]["title"], "section": keep[c]["section"],
+             "text": _window(keep[c]["text"], keep[c]["_phrase"], 700) if keep[c].get("_phrase") else keep[c]["text"][:700]}
+            for c in top]
+
+
+def text_search(ctx: Ctx, a: dict) -> ToolOutput:
+    """Fallback (not offered to the planner): hybrid passages for subjects the structured tools could not ground."""
+    out = ToolOutput("text_search", a, "ok")
+    out.evidence = hybrid_passages(ctx, a.get("phrases") or [], a.get("query") or "")
+    out.citations = sorted({e["doc"] for e in out.evidence})
+    out.data = {"passages": len(out.evidence), "phrases": a.get("phrases") or []}
+    out.notes.append("Passages from a hybrid literal + vector search: they may or may not be about the subject.")
+    if not out.evidence:
+        out.status = "not_found"
+        out.problems.append({"code": "no_text", "slot": ", ".join(a.get("phrases") or [])})
+    return out
+
+
 def mentions(ctx: Ctx, a: dict) -> ToolOutput:
     out = ToolOutput("mentions", a, "ok")
     name = a.get("name") or ""
     ments = ctx.db.find_mentions(key=name)
     texts = ctx.db.find_text(phrase=name, limit=12)
-    out.evidence = [{"kind": "list_item", **m} for m in ments]
-    for t in texts:
-        out.evidence.append({"kind": "passage", "doc": t["doc"], "title": t["title"], "section": t["section"],
-                             "text": _window(t["text"], name)})
+    out.evidence = _mention_evidence(ctx, ments, texts, name)
     out.citations = sorted({e["doc"] for e in out.evidence})
     out.data = {"name": name, "list_items": len(ments), "passages": len(texts)}
     if not out.evidence:
@@ -539,8 +604,14 @@ def read_text(ctx: Ctx, a: dict) -> ToolOutput:
     if docs:
         chunks = ctx.db.doc_chunks(docs=docs)
     else:
-        chunks = ctx.db.chunk_search(vector=[float(x) for x in qv], k=6)
-        out.notes.append("No subject could be grounded; passages come from a corpus-wide vector search.")
+        out.evidence = hybrid_passages(ctx, [a.get("name") or "", a.get("event") or ""], query)
+        out.citations = sorted({e["doc"] for e in out.evidence})
+        out.data = {"docs": [], "passages": len(out.evidence)}
+        out.notes.append("No subject could be grounded; passages come from a hybrid literal + vector search.")
+        if not out.evidence:
+            out.status = "not_found"
+            out.problems.append({"code": "no_text", "slot": a.get("name") or a.get("event") or ""})
+        return out
     if not chunks:
         out.status = "not_found"
         out.problems.append({"code": "no_text", "slot": a.get("name") or a.get("event") or ""})
@@ -558,6 +629,13 @@ def read_text(ctx: Ctx, a: dict) -> ToolOutput:
 
 
 def source_claims(ctx: Ctx, a: dict) -> ToolOutput:
+    named = {int(y) for y in re.findall(r"\b(?:18|19|20)\d\d\b", ctx.question)}
+    if a.get("event") and named and 2028 not in named and not re.search(r"\bLA\b|Los Angeles", ctx.question):
+        a = {**a, "year": a["year"] if a.get("year") in named else max(named)}   # the question names another Games
+    if a.get("year") and a["year"] != 2028 and a.get("event"):
+        # source records exist only for 2028: an earlier edition's facts are in its article
+        return read_text(ctx, {"subject_type": "event", "sport": a.get("sport"), "event": a["event"], "year": a["year"],
+                               "season": a.get("season"), "name": a.get("person"), "query": a.get("topic")})
     out = ToolOutput("source_claims", a, "ok")
     event_docs: list[str] = []
     article = None
@@ -581,6 +659,13 @@ def source_claims(ctx: Ctx, a: dict) -> ToolOutput:
         if recs:
             qv = embed([ctx.question + " " + (a.get("topic") or "")])[0]
             sims = embed([r["title"] + ". " + r["body"] for r in recs]) @ qv
+            # numbers the question quotes (not years) seed the search too: a record stating them is about the subject
+            nums = [n for n in re.findall(r"(?<![\d.])\d+(?:\.\d+)?(?![\d])", ctx.question)
+                    if not re.fullmatch(r"(?:18|19|20)\d\d", n)]
+            if nums:
+                hits = np.array([sum(1 for n in nums if re.search(rf"(?<![\d.]){re.escape(n)}(?![\d])", r["body"]))
+                                 for r in recs], dtype=float)
+                sims = sims + 0.05 * hits
             order = list(np.argsort(-sims))
             top = [recs[i] for i in order[:3] if sims[i] >= sims[order[0]] - 0.08]
             event_docs = sorted({e for r in top for e in r["events"]})
@@ -593,6 +678,15 @@ def source_claims(ctx: Ctx, a: dict) -> ToolOutput:
         out.status = "not_found"
         out.problems.append({"code": "no_claims", "slot": a.get("event") or person})
         return out
+    linked = sorted({e for r in rows for e in r["events"]})
+    if person and not a.get("event") and not article and len(linked) == 1:
+        # claims found by person or similarity: pull every rival claim about the same events (ABOUT edges), so the
+        # resolver and the citations see the whole slot, not only the documents that name the person
+        seen = {r["claim"] for r in rows}
+        more = [r for r in ctx.db.claims_for(events=linked, person="") if r["claim"] not in seen]
+        if more:
+            rows = rows + more
+            out.notes.append(f"Expanded to all {len(rows)} claims about the same event(s) via their graph links.")
     if rows and not article:
         # Grounded by person only: the claims' own ABOUT edges name the event; attach its article when one event
         # clearly dominates (the article is the organisers' tier-2 record of the event).
@@ -625,6 +719,6 @@ TOOLS: dict[str, Callable[[Ctx, dict], ToolOutput]] = {
     "event_results": event_results, "sport_events": sport_events, "extreme_event": extreme_event,
     "medal_table": medal_table, "repeat_winners": repeat_winners, "athlete_medals": athlete_medals,
     "films": films, "office_terms": office_terms, "mentions": mentions, "read_text": read_text,
-    "source_claims": source_claims,
+    "source_claims": source_claims, "text_search": text_search,
 }
 STRUCTURED = {"event_results", "sport_events", "extreme_event", "medal_table", "repeat_winners", "athlete_medals", "films"}

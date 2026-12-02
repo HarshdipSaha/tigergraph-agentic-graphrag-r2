@@ -15,7 +15,7 @@ sys.path.insert(0, str(ROOT))
 
 from ledger.agent.pipeline import Agent  # noqa: E402
 from ledger.config import settings  # noqa: E402
-from ledger.llm import ChatLLM  # noqa: E402
+from ledger.llm import make_llm  # noqa: E402
 
 TRACE_KEYS = ("step", "tool", "tigergraph", "query", "params", "rows", "input_tokens", "output_tokens", "ms")
 
@@ -53,27 +53,44 @@ def main() -> int:
         store.warm_up()
     from ledger.embed import warm
     warm()
-    agent = Agent(store, ChatLLM())
+    agent = Agent(store, make_llm())
+    agent.warm()          # sport/Games catalogs: read once per run, not on every question
     t0 = time.time()
-    results = []
+    results: list[dict] = []
+
+    def ask(q: dict) -> dict:
+        r = agent.answer(q["qid"], q["question"])
+        r["trace"] = [{k: s[k] for k in TRACE_KEYS if k in s} | {k: v for k, v in s.items() if k not in TRACE_KEYS}
+                      for s in r["trace"]]
+        return r
+
+    def save() -> None:
+        with open(out, "w", encoding="utf-8") as f:   # rewrite every time: a crash never leaves a partial line
+            for x in results:
+                f.write(json.dumps(x, ensure_ascii=False) + "\n")
+
     for i, q in enumerate(qs, 1):
         if q["qid"] in done:
             results.append(done[q["qid"]])
             continue
-        r = agent.answer(q["qid"], q["question"])
-        r["trace"] = [{k: s[k] for k in TRACE_KEYS if k in s} | {k: v for k, v in s.items() if k not in TRACE_KEYS}
-                      for s in r["trace"]]
+        r = ask(q)
         results.append(r)
-        with open(out, "w", encoding="utf-8") as f:   # rewrite every time: a crash never leaves a partial line
-            for x in results:
-                f.write(json.dumps(x, ensure_ascii=False) + "\n")
+        save()
         print(f"[{i}/{len(qs)}] {q['qid']} {r['status']:14s} {r['input_tokens']:>5}+{r['output_tokens']:<4} {r['latency_ms']:>6}ms")
-    with open(out, "w", encoding="utf-8") as f:
-        for x in results:
-            f.write(json.dumps(x, ensure_ascii=False) + "\n")
+    # an infrastructure failure is never left standing as an answer: retry those questions once more
+    for i, r in enumerate(results):
+        if r.get("explanation", "").startswith("System error"):
+            q = next(x for x in qs if x["qid"] == r["qid"])
+            results[i] = ask(q)
+            bad = results[i].get("explanation", "").startswith("System error")
+            print(f"[retry] {q['qid']} {results[i]['status']:14s} {results[i]['latency_ms']:>6}ms" + ("  STILL AN ERROR" if bad else ""))
+            save()
+    save()
     missing = {q["qid"] for q in qs} - {r["qid"] for r in results}
-    print(f"done: {len(results)} answers in {time.time() - t0:.0f}s; missing qids: {sorted(missing) or 'none'}")
-    return 1 if missing else 0
+    errors = [r["qid"] for r in results if r.get("explanation", "").startswith("System error")]
+    print(f"done: {len(results)} answers in {time.time() - t0:.0f}s; missing qids: {sorted(missing) or 'none'}; "
+          f"system errors: {errors or 'none'}")
+    return 1 if missing or errors else 0
 
 
 if __name__ == "__main__":

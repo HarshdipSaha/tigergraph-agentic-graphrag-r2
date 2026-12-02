@@ -31,9 +31,6 @@ class Settings:
     llm_model: str = os.getenv("LLM_MODEL", "openai/gpt-oss-120b")
     llm_reasoning_effort: str = os.getenv("LLM_REASONING_EFFORT", "low")
     llm_seed: int = int(os.getenv("LLM_SEED", "7"))
-    fallback_key: str = os.getenv("FALLBACK_API_KEY", "")
-    fallback_base_url: str = os.getenv("FALLBACK_BASE_URL", "")
-    fallback_model: str = os.getenv("FALLBACK_MODEL", "")
     embed_model: str = os.getenv("EMBED_MODEL", "all-MiniLM-L6-v2")
     backend: str = os.getenv("LEDGER_BACKEND", "tigergraph")
     build_dir: Path = ROOT / "data" / "build"

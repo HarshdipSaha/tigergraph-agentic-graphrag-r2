@@ -1,7 +1,8 @@
 """Compute metrics.json from the two answer files (every number is recomputable from them).
 
 Usage: python scripts/metrics.py answers_public.jsonl answers_hidden.jsonl metrics.json [--public-check results/public_check.json]
-Prices (USD per 1M tokens) come from LLM_PRICE_IN / LLM_PRICE_OUT in the environment.
+Cost: an LLM step's provider-reported cost when the trace has one (xAI), otherwise its tokens priced with
+LLM_PRICE_IN / LLM_PRICE_OUT (USD per 1M tokens, defaults = Groq gpt-oss-120b).
 """
 from __future__ import annotations
 
@@ -41,7 +42,9 @@ def summarise(rows: list[dict], accuracy: float | None, method: str | None) -> d
         "trace_steps_per_question_avg": round(sum(len(r["trace"]) for r in rows) / n, 2) if n else 0,
         "answers_with_tigergraph_step": sum(1 for t in tg if t > 0),
         "total_run_time_s": round(sum(lat) / 1000, 1),
-        "cost_usd_total": round(tin / 1e6 * price_in + tout / 1e6 * price_out, 4),
+        "cost_usd_total": round(sum(s["cost_usd"] if "cost_usd" in s else
+                                    s.get("input_tokens", 0) / 1e6 * price_in + s.get("output_tokens", 0) / 1e6 * price_out
+                                    for r in rows for s in r["trace"] if "input_tokens" in s), 4),
     }
     if method:
         out = {**dict(list(out.items())[:2]), "accuracy_method": method, **dict(list(out.items())[2:])}

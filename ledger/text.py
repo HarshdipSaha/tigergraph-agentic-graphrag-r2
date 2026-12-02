@@ -65,6 +65,11 @@ def name_key(s: str) -> str:
     return " ".join(re.findall(r"[a-z0-9]+", fold(s)))
 
 
+def person_keys(*names: str) -> str:
+    """Match key covering every name a person goes by (infobox name, article title), separated by '|'."""
+    return " | ".join(dict.fromkeys(k for k in (name_key(n) for n in names if n) if k))
+
+
 def strip_disambiguator(title: str) -> str:
     """'Jim Gibbons (American politician)' -> 'Jim Gibbons'."""
     return re.sub(r"\s*\([^)]*\)\s*$", "", title).strip()

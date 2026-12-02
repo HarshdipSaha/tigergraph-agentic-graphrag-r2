@@ -13,7 +13,7 @@ import numpy as np
 from ledger.corpus import GraphData
 from ledger.graph.rows import claim_row, event_row, film_row, mention_row, term_row
 from ledger.model import Claim
-from ledger.text import fold, name_key
+from ledger.text import fold, name_key, person_keys
 
 
 class MemoryStore:
@@ -174,7 +174,7 @@ class MemoryStore:
     def q_office_terms(self, person: str = "", office: str = "") -> list[dict]:
         pk, ok = name_key(person), name_key(office)
         return [term_row(t) for t in self.g.terms
-                if (not pk or pk == name_key(t.person) or pk in name_key(t.person))
+                if (not pk or pk in person_keys(t.person, t.alias))
                 and (not ok or ok in name_key(t.office) or ok in name_key(t.office_raw))]
 
     # ------------------------------------------------------------------ text

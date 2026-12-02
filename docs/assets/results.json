@@ -1,0 +1,56 @@
+{
+ "set": "public, 50 questions",
+ "scorer": "scripts/check_public.py",
+ "runs": [
+  {
+   "label": "Submitted \u00b7 gpt-oss",
+   "kind": "baseline",
+   "accuracy_pct": 94.3,
+   "cite_precision": 0.969,
+   "cite_recall": 0.886,
+   "p95_s": 23.0,
+   "system_errors": 0
+  },
+  {
+   "label": "v2 \u00b7 gpt-oss (final)",
+   "kind": "groq",
+   "accuracy_pct": 96.3,
+   "cite_precision": 0.928,
+   "cite_recall": 0.987,
+   "p95_s": 40.4,
+   "system_errors": 0
+  },
+  {
+   "label": "v2 \u00b7 grok-4.20",
+   "kind": "xai",
+   "accuracy_pct": 95.0,
+   "cite_precision": 0.902,
+   "cite_recall": 1.0,
+   "p95_s": 6.7,
+   "system_errors": 0
+  }
+ ],
+ "earlier_v2_runs": [
+  {
+   "llm": "gpt-oss-120b",
+   "accuracy_pct": 97.3,
+   "cite_precision": 0.93,
+   "cite_recall": 0.973,
+   "p95_s": 29.7
+  },
+  {
+   "llm": "gpt-oss-120b",
+   "accuracy_pct": 95.3,
+   "cite_precision": 0.93,
+   "cite_recall": 0.973,
+   "p95_s": 28.5
+  },
+  {
+   "llm": "grok-4.20",
+   "accuracy_pct": 95.0,
+   "cite_precision": 0.897,
+   "cite_recall": 0.995,
+   "p95_s": 6.8
+  }
+ ]
+}
