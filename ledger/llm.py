@@ -57,7 +57,8 @@ class LLM(Protocol):
 class ChatLLM:
     def __init__(self, keys: Optional[list[str]] = None, base_url: Optional[str] = None, model: Optional[str] = None,
                  effort: Optional[str] = None, seed: Optional[int] = None, timeout_s: float = 60.0,
-                 fallback: Optional["ChatLLM"] = None, max_wait_s: float = 300.0):
+                 fallback: Optional["ChatLLM"] = None, max_wait_s: float = 300.0,
+                 send_seed: Optional[bool] = None):
         self.keys = [_clean(k) for k in (keys if keys is not None else settings.llm_keys) if _clean(k)]
         if not self.keys:
             raise LLMError("no LLM keys configured (GROQ_API_KEYS)")
@@ -66,6 +67,7 @@ class ChatLLM:
         self.model = model or settings.llm_model
         self.effort = effort if effort is not None else settings.llm_reasoning_effort
         self.seed = settings.llm_seed if seed is None else seed
+        self.send_seed = ("generativelanguage.googleapis.com" not in self.base_url) if send_seed is None else send_seed
         self.client = httpx.Client(timeout=timeout_s)
         self.idx = self._load_idx()
         self.cool: dict[int, float] = {}     # key index -> monotonic time when it may be used again
@@ -95,10 +97,12 @@ class ChatLLM:
 
     def _json(self, system: str, user: str, schema: dict, name: str, max_tokens: int = 1500) -> LLMResult:
         body: dict[str, Any] = {
-            "model": self.model, "temperature": 0, "seed": self.seed, "max_completion_tokens": max_tokens,
+            "model": self.model, "temperature": 0, "max_completion_tokens": max_tokens,
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
             "response_format": {"type": "json_schema", "json_schema": {"name": name, "strict": True, "schema": schema}},
         }
+        if self.send_seed:
+            body["seed"] = self.seed
         if self.effort:
             body["reasoning_effort"] = self.effort
         t0 = time.monotonic()
@@ -141,9 +145,18 @@ class ChatLLM:
                 j = r.json()
                 u = j.get("usage", {})
                 text = j["choices"][0]["message"].get("content") or "{}"
+                try:
+                    parsed = json.loads(text)
+                except json.JSONDecodeError as e:
+                    bad_json += 1
+                    last = f"invalid JSON: {e}"
+                    if bad_json > 4:
+                        break
+                    body["max_completion_tokens"] = int(max_tokens * (1 + 0.5 * bad_json))
+                    continue
                 self._save_idx()
                 ticks = u.get("cost_in_usd_ticks")      # xAI: 1 USD = 1e10 ticks
-                return LLMResult(json.loads(text), int(u.get("prompt_tokens", 0)), int(u.get("completion_tokens", 0)),
+                return LLMResult(parsed, int(u.get("prompt_tokens", 0)), int(u.get("completion_tokens", 0)),
                                  int((time.monotonic() - t0) * 1000), self.model,
                                  round(ticks / 1e10, 8) if isinstance(ticks, (int, float)) else None)
             last = f"HTTP {r.status_code}: {r.text[:200]}"
@@ -160,7 +173,8 @@ class ChatLLM:
                 bad_json += 1
                 if bad_json > 4:
                     break
-                body["seed"] = self.seed + bad_json
+                if self.send_seed:
+                    body["seed"] = self.seed + bad_json
                 body["max_completion_tokens"] = int(max_tokens * (1 + 0.5 * bad_json))
                 continue
             if r.status_code >= 500:
@@ -205,6 +219,8 @@ def _clean(key: str) -> str:
 PROVIDERS = {   # provider -> (base URL, key env names, default model, reasoning effort)
     "groq": ("https://api.groq.com/openai/v1", ("GROQ_API_KEYS", "GROQ_API_KEY"), "openai/gpt-oss-120b", "low"),
     "xai": ("https://api.x.ai/v1", ("XAI_API_KEY", "XAI_API_KEYS"), "grok-4.20-0309-non-reasoning", ""),
+    "gemini": ("https://generativelanguage.googleapis.com/v1beta/openai", ("GEMINI_API_KEYS", "GEMINI_API_KEY"),
+               "gemini-3.5-flash", "low"),
 }
 
 
@@ -216,6 +232,8 @@ def provider_llm(provider: str, model: str = "", fallback: Optional["ChatLLM"] =
     keys = _keys(*envs)
     if provider == "groq":
         effort = os.getenv("LLM_REASONING_EFFORT", effort)
+    elif provider == "gemini":
+        effort = os.getenv("GEMINI_REASONING_EFFORT", effort)
     return ChatLLM(keys=keys, base_url=base, model=model or default_model, effort=effort, fallback=fallback,
                    max_wait_s=300.0 if fallback is None else 120.0)
 

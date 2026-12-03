@@ -21,19 +21,19 @@
   "hidden": {
     "questions": 50,
     "accuracy_pct": null,
-    "not_in_corpus_answers": 8,
-    "partial_answers": 6,
-    "input_tokens_total": 262760,
-    "output_tokens_total": 7994,
-    "tokens_per_question_avg": 5415.1,
-    "latency_ms_avg": 2814,
-    "latency_ms_p50": 1797,
-    "latency_ms_p95": 5312,
-    "llm_calls_per_question_avg": 1.48,
-    "tigergraph_queries_per_question_avg": 2.56,
-    "trace_steps_per_question_avg": 7.52,
+    "not_in_corpus_answers": 4,
+    "partial_answers": 3,
+    "input_tokens_total": 259230,
+    "output_tokens_total": 13263,
+    "tokens_per_question_avg": 5449.9,
+    "latency_ms_avg": 8755,
+    "latency_ms_p50": 4452,
+    "latency_ms_p95": 26468,
+    "llm_calls_per_question_avg": 1.46,
+    "tigergraph_queries_per_question_avg": 2.48,
+    "trace_steps_per_question_avg": 7.6,
     "answers_with_tigergraph_step": 50,
-    "total_run_time_s": 140.7,
-    "cost_usd_total": 0.1491
+    "total_run_time_s": 437.7,
+    "cost_usd_total": 0.0532
   }
 }

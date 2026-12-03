@@ -20,14 +20,15 @@ def main() -> None:
     ap.add_argument("questions")
     ap.add_argument("answers")
     ap.add_argument("--no-judge", action="store_true")
+    ap.add_argument("--out", default=str(ROOT / "results" / "public_check.json"))
     a = ap.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")
     exp = {json.loads(l)["qid"]: json.loads(l) for l in open(a.questions, encoding="utf-8") if l.strip()}
     got = {json.loads(l)["qid"]: json.loads(l) for l in open(a.answers, encoding="utf-8") if l.strip()}
     judge = None
     if not a.no_judge:
-        from ledger.llm import ChatLLM
-        judge = make_judge(ChatLLM())
+        from ledger.llm import make_llm
+        judge = make_judge(make_llm())
     rows, total = [], 0.0
     for qid, e in exp.items():
         g = got.get(qid)
@@ -37,8 +38,8 @@ def main() -> None:
         print(f"{qid} {s:4.2f} {why}")
     acc = 100 * total / len(exp)
     print(f"\naccuracy: {acc:.1f}% over {len(exp)} questions")
-    out = ROOT / "results" / "public_check.json"
-    out.parent.mkdir(exist_ok=True)
+    out = Path(a.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps({"accuracy_pct": round(acc, 1), "rows": rows}, indent=1), encoding="utf-8")
 
 

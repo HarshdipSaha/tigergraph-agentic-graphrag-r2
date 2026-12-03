@@ -9,7 +9,7 @@
 [![Accuracy](https://img.shields.io/badge/public%20accuracy-96.3%25-3fb950?style=flat-square)](results/public_check.json)
 [![Citations](https://img.shields.io/badge/citation%20recall-0.987-3fb950?style=flat-square)](metrics.json)
 [![Errors](https://img.shields.io/badge/system%20errors-0-3fb950?style=flat-square)](answers_public.jsonl)
-[![Tests](https://img.shields.io/badge/tests-40%20offline-3fb950?style=flat-square)](tests/)
+[![Tests](https://img.shields.io/badge/tests-42%20offline-3fb950?style=flat-square)](tests/)
 [![Hackathon](https://img.shields.io/badge/TigerGraph-Agentic%20GraphRAG%20Hackathon%20R2-0d1117?style=flat-square)](#)
 
 **[How it works](#how-it-works)** · **[Architecture](#architecture)** · **[Results](#results)** · **[What changed in v2](#what-changed-in-v2-the-verifier)** · **[A trace](#one-answer-end-to-end)** · **[Try it](#try-it)**
@@ -81,8 +81,8 @@ flowchart TD
 ```
 
 The LLM sits behind a provider chain: `openai/gpt-oss-120b` on Groq first, and xAI `grok-4.20` (same strict JSON
-schema) if every Groq key is rate-limited or out of quota. A question that still errors is retried at the end of the
-run instead of being saved as "not in corpus".
+schema) if every Groq key is rate-limited or out of quota (`LLM_PROVIDER=gemini` is also supported for `gemini-3.5-flash`).
+A question that still errors is retried at the end of the run instead of being saved as "not in corpus".
 
 ## Results
 
@@ -111,10 +111,14 @@ Groq judge for free-text answers):
 `metrics.json` is computed by `scripts/metrics.py` from the two answer files only. `results/public_check.json` holds the
 per-question scores. `python scripts/verify_submission.py answers_public.jsonl answers_hidden.jsonl` checks every
 field, token sum and timing, and that every TigerGraph trace step matches a line in `logs/tg_query_log.jsonl`.
-Hidden labels aren't published, so no hidden accuracy is claimed. The hidden set ran with the same configuration
-right after the public set, but by then the Groq keys had reached their 200k tokens-per-day limit, so the xAI
-fallback answered every hidden question (each LLM step's `model` field records this): hidden p95 5.3 s, 141 s for
-the whole set.
+Hidden labels aren't published, so no hidden accuracy is claimed. The hidden set ran with the same `gpt-oss-120b` +
+xAI fallback configuration (72/73 LLM steps on `openai/gpt-oss-120b`, 1 fallback step on `r2-046`): hidden p95
+26.5 s, 437.7 s for the whole set, 0 system errors.
+
+A separate 100-case benchmark run on **Gemini (`gemini-3.5-flash`)** is also archived under `results/gemini/`
+(public 95.0%, p95 13.6 s, 312.0 s total; hidden p95 15.6 s, 373.2 s total; 0 errors); `gpt-oss-120b` remains the
+primary submission for its higher public accuracy (96.3%). See [`docs/RESULTS_REPORT.md`](docs/RESULTS_REPORT.md) for the
+full cross-provider comparison.
 
 ## What changed in v2: the verifier
 
@@ -240,7 +244,7 @@ times, event links and supersession are computed by code:
 
 ```bash
 pip install -r requirements.txt && pip install -e .
-LEDGER_BACKEND=memory python -m pytest      # 40 tests, in-memory store, no TigerGraph or LLM needed
+LEDGER_BACKEND=memory python -m pytest      # 42 tests, in-memory store, no TigerGraph or LLM needed
 ```
 
 Against a live graph:
@@ -248,8 +252,8 @@ Against a live graph:
 1. In TigerGraph Savanna, create a workspace (we use TigerGraph 4.2.6), then **Database Secrets → Create Secret**. A
    Savanna database secret has full GSQL rights, so no database username or password is needed.
 2. Copy `.env.example` to `.env` and fill in `TG_HOST`, `TG_SECRET` and `GROQ_API_KEYS` (one key or several,
-   comma-separated). Optional: `XAI_API_KEY` plus `LLM_FALLBACK_PROVIDER=xai` for the fallback, or
-   `LLM_PROVIDER=xai` to run on grok.
+   comma-separated). Optional: `XAI_API_KEY` plus `LLM_FALLBACK_PROVIDER=xai` for the fallback,
+   `LLM_PROVIDER=xai` to run on grok, or `GEMINI_API_KEY` with `LLM_PROVIDER=gemini` to run on Gemini.
 3. Build and run:
 
 ```bash
@@ -280,9 +284,10 @@ ledger/parse/      corpus parsers (pure functions, unit-tested)
 ledger/claims.py   claim extraction (cached), graph linking, DERIVED_FROM / SUPERSEDES
 ledger/graph/      schema.gsql, queries.gsql, loader, TigerGraph store (+ query log), in-memory store
 ledger/agent/      planner, tools, resolver, renderer, compose, verify, pipeline
-ledger/llm.py      strict-JSON client: Groq key rotation, xAI fallback, per-call cost
+ledger/llm.py      strict-JSON client: Groq key rotation, xAI fallback, Gemini support, per-call cost
 scripts/           build_graph.py, run.py, check_public.py, metrics.py, verify_submission.py, make_readme_assets.py
-docs/              ARCHITECTURE.md (design and evidence), assets/ (GIF, chart, results.json)
+docs/              ARCHITECTURE.md, RESULTS_REPORT.md, assets/ (GIF, chart, results.json)
+results/gemini/    separate 100-case Gemini 3.5 Flash benchmark (answers, query log, metrics)
 ```
 
 <div align="center">
