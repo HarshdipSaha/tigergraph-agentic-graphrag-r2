@@ -1,9 +1,4 @@
-"""Evidence-Ledger GraphRAG — Round 2 Streamlit Dashboard.
-
-Supports both:
-1. Live interactive investigation against TigerGraph Savanna + Groq LLM (`Agent.answer`).
-2. Full benchmark & trace auditing across submitted Public (50) and Hidden (50) runs.
-"""
+"""Streamlit console for the Evidence Ledger benchmark and live investigations."""
 from __future__ import annotations
 
 import json
@@ -18,302 +13,263 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-st.set_page_config(
-    page_title="Evidence-Ledger GraphRAG | Round 2",
-    page_icon="🔎",
-    layout="wide",
-    initial_sidebar_state="expanded",
-)
+from dashboard.charts import CHART_CONFIG, GRAPH_CONFIG, benchmark_chart, trace_graph
+
+st.set_page_config(page_title="Evidence Ledger | GraphRAG", layout="wide", initial_sidebar_state="collapsed")
+st.markdown(f"<style>{(ROOT / 'dashboard/style.css').read_text(encoding='utf-8')}</style>", unsafe_allow_html=True)
+
+MODELS = ("GPT-OSS 120B", "Gemini 3.5 Flash")
+STATUSES = ("answered", "partial", "not_in_corpus")
+REPO = "https://github.com/HarshdipSaha/tigergraph-agentic-graphrag-r2"
 
 
 @st.cache_data
-def load_jsonl(path_str: str) -> list[dict]:
-    p = Path(path_str)
-    if not p.exists():
-        return []
-    rows = []
-    with p.open("r", encoding="utf-8") as f:
-        for line in f:
-            if line.strip():
-                rows.append(json.loads(line))
-    return rows
+def load_json(path: Path) -> dict:
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
 @st.cache_data
-def load_json(path_str: str) -> dict:
-    p = Path(path_str)
-    if not p.exists():
-        return {}
-    return json.loads(p.read_text(encoding="utf-8"))
+def load_jsonl(path: Path) -> list[dict]:
+    with path.open(encoding="utf-8") as source:
+        return [json.loads(line) for line in source if line.strip()]
 
 
-def check_live_backend() -> tuple[bool, str]:
-    """Quick connectivity check for live TigerGraph Savanna + LLM keys."""
-    try:
-        from ledger.config import settings
-        if not settings.tg_host or not settings.llm_keys:
-            return False, "Missing TG_HOST or GROQ_API_KEYS (configure in .env or Streamlit Secrets)."
-        from ledger.graph.tg import TigerGraphStore
-        store = TigerGraphStore.from_settings()
-        rows, _ = store.run("sport_list", {})
-        return True, f"Connected to TigerGraph Savanna ({settings.tg_graph}) — {len(rows)} sports live."
-    except Exception as exc:
-        msg = str(exc)
-        if "Cannot parse json" in msg or "<!DOCTYPE html>" in msg:
-            return False, "TigerGraph Savanna workspace is currently auto-suspended (wake it at tgcloud.io for live queries)."
-        return False, f"Savanna unavailable: {msg[:180]}"
+def archive(model: str) -> tuple[Path, Path, Path, Path]:
+    if model == MODELS[1]:
+        gemini = ROOT / "results/gemini"
+        return gemini, gemini, gemini / "public_check.json", gemini / "tg_query_log.jsonl"
+    return ROOT, ROOT / "results/baselines", ROOT / "results/public_check.json", ROOT / "logs/tg_query_log.jsonl"
 
 
-def render_trace_block(record: dict) -> None:
-    """Display answer, explanation, certificate, citations, and step-by-step trace."""
-    status = record.get("status", "unknown")
-    badge = {"answered": "success", "partial": "warning", "not_in_corpus": "error"}.get(status, "info")
-    getattr(st, badge)(
-        f"**Status:** `{status.upper()}`  |  "
-        f"**Tokens:** `{record.get('input_tokens', 0):,} in + {record.get('output_tokens', 0):,} out`  |  "
-        f"**Latency:** `{record.get('latency_ms', 0):,} ms`"
+def query_audit(dataset: list[dict], log: dict) -> tuple[int, int]:
+    steps = [step for row in dataset for step in row["trace"] if step.get("tigergraph")]
+    fields = ("query", "rows", "params", "ts_utc")
+    matched = sum(
+        all(log[step["request_id"]].get(field) == step.get(field) for field in fields)
+        for step in steps if step.get("request_id") in log
     )
-
-    c1, c2 = st.columns([3, 2])
-    with c1:
-        st.markdown("#### Answer")
-        ans = record.get("answer")
-        if isinstance(ans, (dict, list)):
-            st.json(ans)
-        elif ans is None:
-            st.code("null (abstention — not established in corpus)", language="text")
-        else:
-            st.write(ans)
-
-        if record.get("explanation"):
-            st.markdown("#### Explanation")
-            st.info(record["explanation"])
-
-    with c2:
-        st.markdown("#### Investigation Certificate")
-        cert = record.get("certificate") or {}
-        if cert:
-            st.json(cert)
-        st.markdown("#### Citations")
-        cites = record.get("citations") or []
-        if cites:
-            st.write(", ".join(f"`{c}`" for c in cites))
-        else:
-            st.caption("No citations (empty abstention).")
-
-    trace = record.get("trace") or []
-    if trace:
-        st.markdown("#### Execution Trace (TigerGraph Queries & LLM Steps)")
-        trace_df = pd.DataFrame([
-            {
-                "Step": s.get("step"),
-                "Tool / Query": s.get("query") or s.get("tool"),
-                "TigerGraph": "✓" if s.get("tigergraph") else "—",
-                "Rows": str(s["rows"]) if "rows" in s else "—",
-                "Tokens (In/Out)": f"{s.get('input_tokens', 0)}/{s.get('output_tokens', 0)}"
-                if (s.get("input_tokens") or s.get("output_tokens"))
-                else "—",
-                "Latency (ms)": s.get("ms", 0),
-                "Request ID": s.get("request_id", ""),
-                "Timestamp (UTC)": s.get("ts_utc", ""),
-                "Params / Args": json.dumps(s.get("params") or s.get("args") or {}, ensure_ascii=False)[:140],
-            }
-            for s in trace
-        ])
-        st.dataframe(trace_df, use_container_width=True, hide_index=True)
+    return matched, len(steps)
 
 
-# ---------------------------------------------------------------------------
-# Sidebar & Header
-# ---------------------------------------------------------------------------
-metrics = load_json(str(ROOT / "metrics.json"))
-graph_counts = load_json(str(ROOT / "results" / "graph_counts.json"))
-public_answers = load_jsonl(str(ROOT / "answers_public.jsonl"))
-hidden_answers = load_jsonl(str(ROOT / "answers_hidden.jsonl"))
-public_scores = load_json(str(ROOT / "results" / "public_check.json"))
-claims_raw = load_jsonl(str(ROOT / "data" / "cache" / "claims_raw.jsonl"))
-query_log_rows = load_jsonl(str(ROOT / "logs" / "tg_query_log.jsonl"))
-
-st.title("🔎 Evidence-Ledger GraphRAG — Round 2")
-st.caption("TigerGraph Agentic GraphRAG Hackathon (Round 2) · Bi-Temporal Claims, GSQL Accumulators & Investigation Certificates")
-
-with st.sidebar:
-    st.header("System Status")
-    if st.button("Probe Live Savanna Cluster"):
-        st.session_state["tg_probe"] = check_live_backend()
-    if "tg_probe" in st.session_state:
-        ok, msg = st.session_state["tg_probe"]
-        (st.success if ok else st.warning)(msg)
+def render_record(record: dict) -> None:
+    st.caption(
+        f"{record['qid']}  /  {record['status'].replace('_', ' ')}  /  "
+        f"{record['input_tokens'] + record['output_tokens']:,} tokens  /  {record['latency_ms'] / 1000:.2f} s"
+    )
+    st.subheader("Answer")
+    answer = record.get("answer")
+    if isinstance(answer, (dict, list)):
+        st.json(answer)
     else:
-        st.info("Click above to test live TigerGraph Savanna connectivity.")
+        st.write(answer if answer is not None else "No answer was established in the corpus.")
+    if record.get("explanation"):
+        st.write(record["explanation"])
 
-    st.divider()
-    st.markdown("""
-    **Core Guarantees (Rule 4 Compliant)**
-    - **Planner:** Strict JSON schema over 11 GSQL tools
-    - **No Question Regex:** Slots ground directly to TigerGraph catalogs
-    - **Epistemic Resolver:** Pure-code authority tiers (`Tier 1 > 2 > 3 > 4 > 5`) & `as_of` filtering
-    - **Bounded Compose:** Single LLM call restricted to pinned evidence
-    """)
-    if graph_counts:
-        st.metric("Loaded Vertices", f"{graph_counts.get('vertices_total', 0):,}")
-        st.metric("Loaded Edges", f"{graph_counts.get('edges_total', 0):,}")
+    left, right = st.columns(2)
+    with left:
+        st.markdown("**Cited documents**")
+        if record.get("citations"):
+            st.code("\n".join(record["citations"]), language="text")
+        else:
+            st.caption("No cited documents.")
+    with right:
+        if record.get("certificate"):
+            with st.expander("Investigation certificate"):
+                st.json(record["certificate"])
 
-# Top-level KPI strip
-pub_m = metrics.get("public", {})
-hid_m = metrics.get("hidden", {})
-k1, k2, k3, k4, k5 = st.columns(5)
-k1.metric("Public Accuracy", f"{pub_m.get('accuracy_pct', 0):.1f}%", "50/50 TG traced")
-k2.metric("Avg Tokens / Q (Pub)", f"{pub_m.get('tokens_per_question_avg', 0):,.0f}", f"{pub_m.get('llm_calls_per_question_avg', 0):.2f} LLM calls/q")
-k3.metric("Avg Latency (p50)", f"{pub_m.get('latency_ms_p50', 0)/1000:.2f}s", f"avg {pub_m.get('latency_ms_avg', 0)/1000:.2f}s")
-k4.metric("Hidden Run Complete", f"{hid_m.get('questions', 0)}/50", f"{hid_m.get('tokens_per_question_avg', 0):,.0f} tok/q")
-k5.metric("Total Run Cost", f"${pub_m.get('cost_usd_total', 0) + hid_m.get('cost_usd_total', 0):.3f}", "Pub + Hid combined")
+    with st.expander("Execution trace"):
+        st.dataframe(pd.DataFrame([
+            {
+                "Step": step.get("step"), "Tool / query": step.get("query") or step.get("tool"),
+                "TigerGraph": bool(step.get("tigergraph")), "Rows": step.get("rows"),
+                "Input tokens": step.get("input_tokens"), "Output tokens": step.get("output_tokens"),
+                "Latency (ms)": step.get("ms"), "Request ID": step.get("request_id", ""),
+                "Timestamp (UTC)": step.get("ts_utc", ""),
+                "Parameters": json.dumps(step.get("params") or step.get("args") or {}, ensure_ascii=False),
+            }
+            for step in record.get("trace", [])
+        ]), use_container_width=True, hide_index=True)
 
-st.divider()
 
-tab_live, tab_bench, tab_claims, tab_arch = st.tabs([
-    "⚡ Live Judge Investigation",
-    "📊 Public & Hidden Explorer (100 Qs)",
-    "⚖️ 39 LA 2028 Claims & Graph Counts",
-    "🏗️ Metrics & Verification",
-])
+def render_benchmark() -> None:
+    st.subheader("Pipeline benchmark")
+    st.caption("50 public questions on live TigerGraph Savanna. Each comparison uses one model for all 3 pipelines.")
+    model = st.radio("Model", MODELS, horizontal=True, key="benchmark_model")
+    base, baselines, _, _ = archive(model)
+    metrics = load_json(base / "metrics.json")
+    baseline_rows = [
+        ("Vector RAG", load_json(baselines / "rag_metrics.json")),
+        ("1-hop GraphRAG", load_json(baselines / "graphrag_metrics.json")),
+        ("Evidence Ledger", metrics["public"]),
+    ]
+    rows = [
+        {
+            "Pipeline": label, "Public score (%)": data["accuracy_pct"],
+            "Tokens / question": data["tokens_per_question_avg"], "Mean time (s)": data["latency_ms_avg"] / 1000,
+        }
+        for label, data in baseline_rows
+    ]
+    scales = {
+        "Public score": ("Public score (%)", "Fact-level score (%)", "%", 1),
+        "Mean time": ("Mean time (s)", "Seconds per question", " s", 2),
+        "Tokens": ("Tokens / question", "Tokens per question", "", 1),
+    }
+    choice = st.radio("Measure", scales.keys(), horizontal=True)
+    st.plotly_chart(benchmark_chart(rows, *scales[choice]), use_container_width=True,
+                    config=CHART_CONFIG, theme=None)
+    st.dataframe(pd.DataFrame(rows), hide_index=True, use_container_width=True, column_config={
+        "Public score (%)": st.column_config.NumberColumn(format="%.1f%%"),
+        "Tokens / question": st.column_config.NumberColumn(format="%.1f"),
+        "Mean time (s)": st.column_config.NumberColumn(format="%.2f"),
+    })
+    public, hidden = metrics["public"], metrics["hidden"]
+    st.caption(
+        f"Agentic p50 / p95 · Public {public['latency_ms_p50']/1000:.2f} / "
+        f"{public['latency_ms_p95']/1000:.2f} s · Hidden {hidden['latency_ms_p50']/1000:.2f} / "
+        f"{hidden['latency_ms_p95']/1000:.2f} s. Hidden labels are unavailable."
+    )
+    st.markdown(f"[Benchmark report]({REPO}/blob/main/docs/RESULTS_REPORT.md)")
 
-# ---------------------------------------------------------------------------
-# Tab 1: Live Judge Question Runner
-# ---------------------------------------------------------------------------
-with tab_live:
-    st.subheader("Ask Any Unseen Question Live (TigerGraph Savanna + Groq)")
-    st.caption("Uses the exact `Agent` pipeline (`ledger/agent/pipeline.py`). Zero question IDs or hardcoded rules.")
 
-    sample_prompts = [
-        "Custom question...",
+def render_archive() -> None:
+    st.subheader("Recorded investigations")
+    model = st.radio("Archive model", MODELS, horizontal=True)
+    split = st.radio("Dataset", ("Public", "Hidden"), horizontal=True)
+    base, _, scorer, log_path = archive(model)
+    dataset = load_jsonl(base / f"answers_{split.lower()}.jsonl")
+    log = {row["request_id"]: row for row in load_jsonl(log_path)}
+    scores = {row["qid"]: row for row in load_json(scorer)["rows"]} if split == "Public" else {}
+    matched, total = query_audit(dataset, log)
+    st.caption(f"{len(dataset)} recorded answers · {matched}/{total} TigerGraph query steps match the saved log.")
+    left, right = st.columns(2)
+    with left:
+        statuses = st.multiselect("Answer status", STATUSES, default=STATUSES)
+    with right:
+        search = st.text_input("Find an ID or answer").strip().casefold()
+    filtered = [
+        row for row in dataset if row["status"] in statuses and search in " ".join((
+            row["qid"], row.get("question") or "", str(row.get("answer") or ""), row.get("explanation") or "",
+        )).casefold()
+    ]
+    if not filtered:
+        st.info("No investigations match those filters.")
+        return
+    by_qid = {row["qid"]: row for row in filtered}
+    qid = st.selectbox("Investigation", by_qid)
+    record = by_qid[qid]
+    if qid in scores:
+        st.caption(f"Public scorer · {scores[qid]['score']:.2f} · {scores[qid]['why']}")
+    spatial = st.radio("Trace view", ("2D", "3D"), horizontal=True, key="archive_trace") == "3D"
+    st.plotly_chart(trace_graph(record, spatial=spatial, height=290), use_container_width=True,
+                    config=GRAPH_CONFIG, theme=None)
+    if len(record.get("citations") or []) > 12:
+        st.caption("The graph shows the first 12 citations. The full list is below.")
+    render_record(record)
+
+
+def render_claims() -> None:
+    claims = load_jsonl(ROOT / "data/cache/claims_raw.jsonl")
+    counts = load_json(ROOT / "results/graph_counts.json")
+    st.subheader("Source claims")
+    st.caption(f"{len(claims)} source records from the synthetic LA 2028 corpus.")
+    st.dataframe(pd.DataFrame([
+        {
+            "Document": doc["doc_id"], "Subject": claim.get("subject"), "Attribute": claim.get("attribute"),
+            "Value": claim.get("value"), "Status": claim.get("status"), "Basis": claim.get("basis"),
+            "Effective time": claim.get("effective_time"), "Quote": claim.get("quote"),
+        }
+        for doc in claims for claim in doc.get("claims", [])
+    ]), use_container_width=True, hide_index=True)
+    left, right = st.columns(2)
+    for panel, field in ((left, "vertices"), (right, "edges")):
+        with panel:
+            st.markdown(f"**{counts[field + '_total']:,} {field}**")
+            frame = pd.DataFrame(counts[field].items(), columns=["Type", "Count"])
+            st.dataframe(frame.sort_values("Count", ascending=False), hide_index=True, use_container_width=True)
+
+
+def live_store():
+    from ledger.config import settings
+    from ledger.graph.tg import TigerGraphStore
+
+    if not settings.tg_host:
+        raise RuntimeError("Savanna connection is not configured.")
+    return TigerGraphStore.from_settings(max_wait_s=15)
+
+
+def render_live() -> None:
+    st.subheader("Live investigation")
+    st.caption("Run the agent against TigerGraph Savanna. A suspended workspace may need time to wake.")
+    if st.button("Check Savanna connection"):
+        try:
+            rows, _ = live_store().run("sport_list", {})
+            st.success(f"Savanna connected. {len(rows)} sports available.")
+        except Exception:
+            st.warning("Savanna did not respond. Try again after the workspace has warmed up.")
+    samples = (
+        "Custom question",
         "Who was the officially confirmed bronze medallist in the LA 2028 men's 100 metres, and when did it take effect?",
         "Which athletes won the same individual judo event at more than one Olympic Games?",
-        "How many nations took part in the women's 800 metres at each edition in the corpus, and which had the most and fewest?",
+        "How many nations took part in the women's 800 metres at each edition in the corpus?",
         "Who won the men's 100 metres at the 2032 Summer Olympics?",
         "Which Steven Spielberg films in the corpus grossed less than twice their budget?",
         "Who preceded Matt Blunt as Governor of Missouri, and who preceded that person?",
-    ]
-    choice = st.selectbox("Showcase Prompts:", sample_prompts)
-    question_text = st.text_area(
-        "Enter Question:",
-        value="" if choice == "Custom question..." else choice,
-        placeholder="Type any question about Olympic events, LA 2028 conflicting sources, films, or officeholders...",
-        height=80,
     )
-
-    if st.button("Run Live Agent", type="primary", disabled=not question_text.strip()):
-        ok, msg = check_live_backend()
-        st.session_state["tg_probe"] = (ok, msg)
-        if not ok:
-            st.error(f"Cannot run live query right now: {msg}")
-        else:
-            with st.spinner("Planning tool calls, querying TigerGraph Savanna GSQL, and resolving claims..."):
+    sample = st.selectbox("Example question", samples)
+    question = st.text_area("Question", value="" if sample == samples[0] else sample, height=86).strip()
+    if st.button("Run investigation", type="primary", disabled=not question):
+        st.session_state.pop("live_result", None)
+        try:
+            with st.spinner("Querying TigerGraph and checking the evidence…"):
                 from ledger.agent.pipeline import Agent
-                from ledger.graph.tg import TigerGraphStore
-                from ledger.llm import ChatLLM
+                from ledger.llm import make_llm
 
-                store = TigerGraphStore.from_settings()
-                agent = Agent(store, ChatLLM())
-                live_res = agent.answer(f"live-{uuid.uuid4().hex[:6]}", question_text.strip())
-                st.session_state["live_result"] = live_res
+                agent = Agent(live_store(), make_llm())
+                st.session_state["live_result"] = agent.answer(f"live-{uuid.uuid4().hex[:6]}", question)
+        except Exception:
+            st.error("The live investigation could not finish. Check the Savanna connection and try again.")
+    if result := st.session_state.get("live_result"):
+        render_record(result)
 
-    if "live_result" in st.session_state:
-        render_trace_block(st.session_state["live_result"])
 
-# ---------------------------------------------------------------------------
-# Tab 2: Public & Hidden Explorer
-# ---------------------------------------------------------------------------
-with tab_bench:
-    split = st.radio("Dataset Split:", ["Public (50 questions)", "Hidden (50 questions)"], horizontal=True)
-    is_pub = split.startswith("Public")
-    dataset = public_answers if is_pub else hidden_answers
-    score_map = {r["qid"]: r for r in public_scores.get("rows", [])} if is_pub else {}
-    log_ids = {r.get("request_id") for r in query_log_rows if r.get("request_id")}
-
-    f1, f2 = st.columns(2)
-    with f1:
-        status_filter = st.multiselect("Filter by Status:", ["answered", "partial", "not_in_corpus"], default=["answered", "partial", "not_in_corpus"])
-    with f2:
-        search_q = st.text_input("Filter by QID or Answer Text:", "")
-
-    filtered = [
-        r for r in dataset
-        if r.get("status") in status_filter
-        and (
-            not search_q.strip()
-            or search_q.lower() in r.get("qid", "").lower()
-            or search_q.lower() in json.dumps(r.get("answer"), ensure_ascii=False).lower()
-            or search_q.lower() in r.get("explanation", "").lower()
-        )
-    ]
-
-    summary_rows = []
-    for r in filtered:
-        sc = score_map.get(r["qid"], {})
-        tg_steps = [s for s in r.get("trace", []) if s.get("tigergraph")]
-        matched = sum(1 for s in tg_steps if s.get("request_id") in log_ids)
-        summary_rows.append({
-            "QID": r["qid"],
-            "Status": r["status"],
-            **({"Public Score": sc.get("score"), "Why": sc.get("why", "")} if is_pub else {}),
-            "Tools": ", ".join((r.get("certificate") or {}).get("tools", [])),
-            "TG Queries (Logged)": f"{len(tg_steps)} ({matched} matched)" if log_ids else str(len(tg_steps)),
-            "Tokens": r.get("input_tokens", 0) + r.get("output_tokens", 0),
-            "Latency (ms)": r.get("latency_ms", 0),
-        })
-
-    st.dataframe(pd.DataFrame(summary_rows), use_container_width=True, hide_index=True)
-
-    if filtered:
-        selected_qid = st.selectbox("Inspect Full Trace & Certificate for QID:", [r["qid"] for r in filtered])
-        selected_rec = next(r for r in filtered if r["qid"] == selected_qid)
-        if selected_qid in score_map:
-            st.caption(f"Scorer verdict: **{score_map[selected_qid]['score']}** — {score_map[selected_qid]['why']}")
-        render_trace_block(selected_rec)
-
-# ---------------------------------------------------------------------------
-# Tab 3: Claims Ledger & Graph Counts
-# ---------------------------------------------------------------------------
-with tab_claims:
-    c_left, c_right = st.columns([2, 1])
-    with c_left:
-        st.subheader(f"Extracted Bi-Temporal Claims ({len(claims_raw)} LA 2028 Source Records)")
-        flat_claims = []
-        for doc in claims_raw:
-            did = doc.get("doc_id")
-            for cl in doc.get("claims", []):
-                flat_claims.append({
-                    "Doc ID": did,
-                    "Subject": cl.get("subject"),
-                    "Attribute": cl.get("attribute"),
-                    "Value": cl.get("value"),
-                    "Status": cl.get("status"),
-                    "Basis": cl.get("basis"),
-                    "Effective Time": cl.get("effective_time") or "",
-                    "Quote": cl.get("quote", "")[:140],
-                })
-        st.dataframe(pd.DataFrame(flat_claims), use_container_width=True, hide_index=True)
-
-    with c_right:
-        st.subheader("TigerGraph Vertex & Edge Counts")
-        if graph_counts:
-            st.markdown("**Vertices (Total: 60,004)**")
-            v_df = pd.DataFrame(list(graph_counts.get("vertices", {}).items()), columns=["Vertex Type", "Count"])
-            st.dataframe(v_df.sort_values("Count", ascending=False), use_container_width=True, hide_index=True)
-            st.markdown("**Edges (Total: 88,583)**")
-            e_df = pd.DataFrame(list(graph_counts.get("edges", {}).items()), columns=["Edge Type", "Count"])
-            st.dataframe(e_df.sort_values("Count", ascending=False), use_container_width=True, hide_index=True)
-
-# ---------------------------------------------------------------------------
-# Tab 4: Metrics & Verification
-# ---------------------------------------------------------------------------
-with tab_arch:
-    st.subheader("Official Metrics Summary (`metrics.json`)")
-    st.json(metrics)
-    st.subheader("Submission Verification Guarantee")
+metrics = load_json(ROOT / "metrics.json")["public"]
+hero_trace = next(row for row in load_jsonl(ROOT / "answers_public.jsonl") if row["qid"] == "r2-pub-041")
+st.markdown(f"""
+<nav class="ledger-nav" aria-label="Project links">
+    <strong>TIGERGRAPH / ROUND 2</strong>
+    <div><a href="{REPO}" target="_blank" rel="noopener noreferrer">Source on GitHub</a>
+    <span> &nbsp;/&nbsp; </span><a href="https://dev.to/harshdipsaha/the-blog-said-3rd-the-jury-said-4th-what-should-rag-return-54f7" target="_blank" rel="noopener noreferrer">Build notes</a></div>
+</nav>
+""", unsafe_allow_html=True)
+intro, graph = st.columns([1, 1.22], gap="large")
+with intro:
     st.markdown("""
-    - **Query-Log Parity:** Every TigerGraph step in `answers_public.jsonl` (221 steps) and `answers_hidden.jsonl` (227 steps) matches its exact `request_id` and UTC timestamp inside `logs/tg_query_log.jsonl`.
-    - **Zero-Placeholder Check:** All 50 public and 50 hidden answers include executed TigerGraph query steps (`problems: 0` via `scripts/verify_submission.py`).
-    - **Token Accounting:** Per-question `input_tokens` and `output_tokens` equal the exact sum across all LLM trace steps.
-    """)
+<div class="ledger-hero">
+    <h1>Evidence Ledger<br><em>GraphRAG</em></h1>
+    <p>Compare 3 retrieval pipelines, replay the queries behind an answer, or run your own investigation on TigerGraph.</p>
+</div>
+""", unsafe_allow_html=True)
+    st.markdown(f"""
+<div class="ledger-stats">
+    <div class="ledger-stat"><strong>{metrics['accuracy_pct']:.1f}%</strong><span>Public score</span></div>
+    <div class="ledger-stat"><strong>{metrics['latency_ms_avg']/1000:.2f} s</strong><span>Mean latency</span></div>
+    <div class="ledger-stat"><strong>{metrics['tokens_per_question_avg']:,.1f}</strong><span>Tokens / question</span></div>
+</div>
+""", unsafe_allow_html=True)
+    st.caption("GPT-OSS 120B · 50 public questions")
+with graph:
+    spatial = st.radio("Featured trace view", ("3D", "2D"), horizontal=True, label_visibility="collapsed") == "3D"
+    st.markdown('<p class="ledger-graph-label">RECORDED TRACE / LA 2028 PHOTO FINISH</p>', unsafe_allow_html=True)
+    st.plotly_chart(trace_graph(hero_trace, spatial=spatial, height=310), use_container_width=True,
+                    config=GRAPH_CONFIG, theme=None)
+    st.caption("Hover for query names and citations. Drag in 3D to rotate.")
+
+benchmark, exploration, claims, live = st.tabs(("Benchmark", "Trace explorer", "Source ledger", "Live investigation"))
+with benchmark:
+    render_benchmark()
+with exploration:
+    render_archive()
+with claims:
+    render_claims()
+with live:
+    render_live()
