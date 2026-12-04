@@ -7,6 +7,7 @@ request id, so submitted traces can be matched line by line against this log.
 from __future__ import annotations
 
 import json
+import os
 import threading
 import time
 import uuid
@@ -19,7 +20,7 @@ import httpx
 from ledger.config import settings
 from ledger.text import fold, name_key
 
-LOG = settings.logs_dir / "tg_query_log.jsonl"
+LOG = Path(os.getenv("TG_QUERY_LOG", "")) if os.getenv("TG_QUERY_LOG") else settings.logs_dir / "tg_query_log.jsonl"
 
 
 def connect(graph: str | None = None):
@@ -107,8 +108,15 @@ class TigerGraphStore:
         self._lock = threading.Lock()
 
     @classmethod
-    def from_settings(cls) -> "TigerGraphStore":
-        return cls(RestppQueryRunner(connect()))
+    def from_settings(cls, max_wait_s: float = 0.0) -> "TigerGraphStore":
+        t0 = time.monotonic()
+        while True:
+            try:
+                return cls(RestppQueryRunner(connect()))
+            except Exception:
+                if max_wait_s <= 0 or time.monotonic() - t0 > max_wait_s:
+                    raise
+                time.sleep(10)
 
     # ------------------------------------------------------------------ plumbing
     def _call(self, query: str, params: dict, timeout_ms: int = 30000) -> tuple[list[dict], dict]:

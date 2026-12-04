@@ -71,7 +71,7 @@ def terms_from_doc(doc: Doc) -> list[OfficeTerm]:
         start, end = parse_date(f.get("term_start", "")), parse_date(f.get("term_end", ""))
         days = (end - start).days if start and end else None
         out.append(OfficeTerm(
-            term_id=f"{doc.doc_id}#{idx}", person=person, person_doc=doc.doc_id,
+            term_id=f"{doc.doc_id}#{idx}", alias=strip_disambiguator(doc.title), person=person, person_doc=doc.doc_id,
             office=normalise_office(raw_office, f.get("state", "")), office_raw=raw_office, index=idx,
             start=f.get("term_start", ""), end=f.get("term_end", ""),
             start_iso=start.isoformat() if start else None, end_iso=end.isoformat() if end else None, days=days,

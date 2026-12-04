@@ -1,0 +1,39 @@
+{
+  "public": {
+    "questions": 50,
+    "accuracy_pct": 95.0,
+    "accuracy_method": "Fact-level scoring against questions_public.jsonl (scripts/check_public.py): status must match; every value in the reference answer must appear in ours (extra list items reduce the score); free-text reference answers graded 0/0.5/1 by an LLM judge given the reference.",
+    "not_in_corpus_answers": 5,
+    "partial_answers": 2,
+    "input_tokens_total": 205698,
+    "output_tokens_total": 9904,
+    "tokens_per_question_avg": 4312.0,
+    "latency_ms_avg": 6239,
+    "latency_ms_p50": 5936,
+    "latency_ms_p95": 13578,
+    "llm_calls_per_question_avg": 1.52,
+    "tigergraph_queries_per_question_avg": 2.68,
+    "trace_steps_per_question_avg": 7.76,
+    "answers_with_tigergraph_step": 50,
+    "total_run_time_s": 312.0,
+    "cost_usd_total": 0.0383
+  },
+  "hidden": {
+    "questions": 50,
+    "accuracy_pct": null,
+    "not_in_corpus_answers": 8,
+    "partial_answers": 3,
+    "input_tokens_total": 205392,
+    "output_tokens_total": 10918,
+    "tokens_per_question_avg": 4326.2,
+    "latency_ms_avg": 7464,
+    "latency_ms_p50": 5686,
+    "latency_ms_p95": 15610,
+    "llm_calls_per_question_avg": 1.54,
+    "tigergraph_queries_per_question_avg": 2.9,
+    "trace_steps_per_question_avg": 8.12,
+    "answers_with_tigergraph_step": 50,
+    "total_run_time_s": 373.2,
+    "cost_usd_total": 0.039
+  }
+}

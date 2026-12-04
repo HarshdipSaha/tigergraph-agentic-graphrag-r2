@@ -1,0 +1,33 @@
+{
+ "set": "public, 50 questions",
+ "scorer": "scripts/check_public.py",
+ "runs": [
+  {
+   "label": "v1 · gpt-oss-120b",
+   "kind": "baseline",
+   "accuracy_pct": 94.3,
+   "cite_precision": 0.969,
+   "cite_recall": 0.886,
+   "p95_s": 23.0,
+   "system_errors": 0
+  },
+  {
+   "label": "v2 · gemini-3.5-flash",
+   "kind": "xai",
+   "accuracy_pct": 95.0,
+   "cite_precision": 0.885,
+   "cite_recall": 0.944,
+   "p95_s": 13.6,
+   "system_errors": 0
+  },
+  {
+   "label": "v2 Best · gpt-oss-120b",
+   "kind": "groq",
+   "accuracy_pct": 97.3,
+   "cite_precision": 0.922,
+   "cite_recall": 0.972,
+   "p95_s": 25.9,
+   "system_errors": 0
+  }
+ ]
+}

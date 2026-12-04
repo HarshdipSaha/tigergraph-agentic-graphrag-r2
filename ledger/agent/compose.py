@@ -35,6 +35,9 @@ asked value is missing, even though you can explain why. Invented examples:
   - "What did reports say, and what was confirmed?" + reports exist, the official check confirms nothing ->
     missing ["what was confirmed"] (the reports part is established).
   - "Did the delay happen because of rain?" + a log stating the cause -> nothing missing.
+In source-record questions only: "what is confirmed" asks for the confirmed fact itself. If the official record is
+silent about it or confirms nothing, that asked value is missing, even though you can report the silence and the
+weaker accounts. Ordinary article text, lists and mentions need no tier: they establish what they state.
 A yes/no or why question that the evidence answers has no missing values.
 
 Status:
@@ -62,6 +65,11 @@ For source-record claims:
   document got wrong. Example shape (invented): "No. The newsletter repeats an early draft; the signed federation
   record (3 May, 10:00) set the figure at Z."
 
+When the answer rejects or corrects a figure, name or claim, the answer field itself states the correct value: if a
+document put someone or something in a disputed place or slot, name who or what officially holds that same place.
+
+When reporting rival accounts, give each account's own value with its unit and source, one by one (e.g. "a
+12-minute delay (unverified fan post); a 15-minute delay (volunteer note)"), never merged into a range.
 Answer style: direct and complete, in 1-4 sentences: every fact the question asks for, names exactly as written in
 the evidence (with NOC when given), numbers with units. For a "why" question give the cause AND its outcome (e.g.
 who was disqualified, for what, and the resulting medal order). For an official value or an "as of" question, the
@@ -73,7 +81,9 @@ official_record: when the answer rests on an official source record (tier 1-2) o
 official/in force at a time, name that record and when it took effect, e.g. "signed venue assignment v2.0, in force
 from 3 May 2030 10:00" (invented); otherwise null.
 Explanation: 1-3 sentences on how the evidence supports the answer. Citations: doc ids from the evidence that
-support the answer (for conflicts include the documents that lost, when the explanation relies on them)."""
+support the answer. For source-record questions cite every document that states a value for what was asked: the
+winning record, the event article, and also the documents that lost, were superseded, copied it, or gave rival or
+unverified accounts."""
 
 
 def _t(iso: Any) -> str:
@@ -137,8 +147,8 @@ def _evidence_text(outputs: list[ToolOutput]) -> str:
     return "\n".join(out)
 
 
-def compose(llm, question: str, outputs: list[ToolOutput]):
-    user = f"Question: {question}\n\nEvidence:\n{_evidence_text(outputs)}"
+def compose(llm, question: str, outputs: list[ToolOutput], note: str = ""):
+    user = f"Question: {question}\n\nEvidence:\n{_evidence_text(outputs)}" + (f"\n\nChecker note: {note}" if note else "")
     r = llm.json(SYSTEM, user, COMPOSE_SCHEMA, "answer", max_tokens=900)
     pinned = {c for o in outputs for c in o.citations} | {e.get("doc") for o in outputs for e in o.evidence if e.get("doc")}
     data = r.data
@@ -148,8 +158,9 @@ def compose(llm, question: str, outputs: list[ToolOutput]):
         data["answer"] = None
     else:
         rec = (data.get("official_record") or "").strip()
-        if rec and _novel(rec, data["answer"] or ""):
-            data["answer"] = f"{data['answer'].rstrip('.')} (official record: {rec})."
+        sourced = any(o.tool == "source_claims" for o in outputs)   # only source records have an "official record"
+        if sourced and rec and _novel(rec, data["answer"] or ""):
+            data["answer"] = f"{data['answer'].rstrip().rstrip('.')} (official record: {rec})."
     return data, r
 
 

@@ -1,0 +1,19 @@
+{
+  "questions": 50,
+  "accuracy_pct": 39.3,
+  "accuracy_method": "check_public.py",
+  "not_in_corpus_answers": 21,
+  "partial_answers": 4,
+  "input_tokens_total": 75007,
+  "output_tokens_total": 8226,
+  "tokens_per_question_avg": 1664.7,
+  "latency_ms_avg": 2320,
+  "latency_ms_p50": 1765,
+  "latency_ms_p95": 4687,
+  "llm_calls_per_question_avg": 1.0,
+  "tigergraph_queries_per_question_avg": 3.0,
+  "trace_steps_per_question_avg": 5.0,
+  "answers_with_tigergraph_step": 50,
+  "total_run_time_s": 116.0,
+  "cost_usd_total": 0.0174
+}

@@ -10,7 +10,7 @@ import numpy as np
 from ledger.corpus import GraphData
 from ledger.graph.rows import medals_json
 from ledger.model import Claim
-from ledger.text import fold, name_key
+from ledger.text import fold, name_key, person_keys
 
 BATCH = 400
 
@@ -91,7 +91,7 @@ def load_all(conn, g: GraphData, claims: list[Claim], vectors: Optional[np.ndarr
     _upsert_v(conn, "Person", [(p, {"name_key": name_key(p), "doc_id": doc}) for p, doc in persons.items()], log)
     _upsert_e(conn, "Film", "DIRECTED_BY", "Person", [(f.doc_id, d, {}) for f in g.films for d in f.directors], log)
     _upsert_v(conn, "OfficeTerm", [(t.term_id, {
-        "person": t.person, "person_key": name_key(t.person), "doc_id": t.person_doc, "office": t.office,
+        "person": t.person, "person_key": person_keys(t.person, t.alias), "doc_id": t.person_doc, "office": t.office,
         "office_key": name_key(t.office), "office_raw": t.office_raw, "idx": t.index, "term_start": t.start,
         "term_end": t.end, "start_iso": t.start_iso or "", "end_iso": t.end_iso or "", "days": _i(t.days),
         "predecessor": t.predecessor, "successor": t.successor}) for t in g.terms], log)

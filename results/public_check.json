@@ -1,5 +1,5 @@
 {
- "accuracy_pct": 94.3,
+ "accuracy_pct": 97.3,
  "rows": [
   {
    "qid": "r2-pub-001",
@@ -13,8 +13,8 @@
   },
   {
    "qid": "r2-pub-003",
-   "score": 0.0,
-   "why": "status not_in_corpus != answered"
+   "score": 1.0,
+   "why": "16/16 facts"
   },
   {
    "qid": "r2-pub-004",
@@ -98,28 +98,28 @@
   },
   {
    "qid": "r2-pub-020",
-   "score": 0.5,
-   "why": "judge: The answer correctly states the disqualification reason and that medals were reallocated, but it omits the specific athletes who received the gold, silver, and "
+   "score": 1.0,
+   "why": "judge: The system answer correctly identifies the key fact: Kateryna Novakovi\u0107 was disqualified the day after the final for using non-compliant shoes found during post"
   },
   {
    "qid": "r2-pub-021",
    "score": 1.0,
-   "why": "judge: The system answer includes the exact reason (gusts above 40\u202fkm/h) and the duration (two hours) matching the reference, with no contradictory information."
+   "why": "judge: The system answer correctly identifies the key facts: the competition was suspended due to wind gusts above 40 km/h making conditions unsafe."
   },
   {
    "qid": "r2-pub-022",
    "score": 1.0,
-   "why": "judge: The system answer correctly states that Romankov was absent because he did not compete due to the Soviet boycott, matching the reference and containing no contr"
+   "why": "judge: The system answer correctly identifies that Aleksandr Romankov was absent due to the Soviet boycott of the 1984 Games, matching the reference answer completely."
   },
   {
    "qid": "r2-pub-023",
    "score": 1.0,
-   "why": "judge: The system answer correctly states that Lyles won because his time was 9.784\u202fs versus Thompson's 9.789\u202fs, a 5\u202fms advantage, matching the reference without contr"
+   "why": "judge: The system answer correctly identifies that Lyles crossed the line 5 milliseconds sooner (9.784s vs 9.789s), matching all key facts from the reference answer."
   },
   {
    "qid": "r2-pub-024",
    "score": 1.0,
-   "why": "judge: The system answer includes all key facts: six finalists with top-25 all-time marks, a 0.11\u202fs gap between the fastest (Kerley 9.76) and slowest (Bednarek 9.87), "
+   "why": "judge: The system answer includes all key facts from the reference answer: six finalists had top-25 all-time marks, a 0.11 s separation between Kerley (9.76) and Bedna"
   },
   {
    "qid": "r2-pub-025",
@@ -194,17 +194,17 @@
   {
    "qid": "r2-pub-039",
    "score": 1.0,
-   "why": "judge: The system correctly identifies Aur\u00e9lien Bouchardy as the bronze position holder and notes the provisional nature of the display, matching the reference without"
+   "why": "judge: The system answer correctly identifies Aur\u00e9lien Bouchardy as the athlete displayed in the bronze position on the provisional screen."
   },
   {
    "qid": "r2-pub-040",
    "score": 1.0,
-   "why": "judge: The system answer correctly provides the confirmed bronze medalist Sipho Asante-Mensah (RSA) and the effective date and time (23 July 2028 at 22:15 PDT), matchi"
+   "why": "judge: The system answer correctly identifies the bronze medalist as Sipho Asante-Mensah (RSA) and includes the exact date and time (23 July 2028 at 22:15 PDT) that th"
   },
   {
    "qid": "r2-pub-041",
    "score": 1.0,
-   "why": "judge: The system answer correctly states that the blog does not supersede the jury's signed result, identifies the jury decision as the authoritative source dated Jul"
+   "why": "judge: The system correct answers 'No' and explains that the blog relies on provisional information which cannot supersede the official signed jury result from July 23"
   },
   {
    "qid": "r2-pub-042",
@@ -214,12 +214,12 @@
   {
    "qid": "r2-pub-043",
    "score": 1.0,
-   "why": "judge: The system answer includes all key facts: it states the answer is No, explains the July 27 entry is a superseded draft, and correctly identifies the signed July"
+   "why": "judge: The system answer correctly answers 'No' and explains that the signed assignment sets the venue as Carson Velodrome, overriding the directory entry."
   },
   {
    "qid": "r2-pub-044",
    "score": 1.0,
-   "why": "judge: The system answer correctly states the venue as Carson Velodrome and provides the effective date of July 1, 2028, matching the reference without any contradicti"
+   "why": "judge: The system answer correctly identifies the Carson Velodrome as the final venue assignment effective from July 1, matching all key facts of the reference answer."
   },
   {
    "qid": "r2-pub-045",
@@ -234,12 +234,12 @@
   {
    "qid": "r2-pub-047",
    "score": 1.0,
-   "why": "judge: The answer correctly explains that the newsletter's 42 refers to registered entry slots, while the article's 40 refers to confirmed competitors, matching the re"
+   "why": "judge: The system answer correctly explains the discrepancy: the newsletter counted the 42 registered entry slots (including reserves/non-starters), while the official"
   },
   {
    "qid": "r2-pub-048",
    "score": 0.0,
-   "why": "status answered != partial"
+   "why": "0/2 facts"
   },
   {
    "qid": "r2-pub-049",
@@ -249,7 +249,7 @@
   {
    "qid": "r2-pub-050",
    "score": 1.0,
-   "why": "judge: The system answer correctly states that the absence of a log entry does not prove that no equipment pause occurred, matching the reference's key fact and adding"
+   "why": "judge: The system answer correctly answers 'No' and explains that the absence of a log entry does not prove a pause didn't happen, aligning fully with the reference an"
   }
  ]
 }

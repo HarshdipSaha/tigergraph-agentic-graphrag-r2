@@ -1,0 +1,255 @@
+{
+ "accuracy_pct": 41.6,
+ "rows": [
+  {
+   "qid": "r2-pub-001",
+   "score": 0.0,
+   "why": "status not_in_corpus != answered"
+  },
+  {
+   "qid": "r2-pub-002",
+   "score": 0.0,
+   "why": "status partial != answered"
+  },
+  {
+   "qid": "r2-pub-003",
+   "score": 0.0,
+   "why": "status not_in_corpus != answered"
+  },
+  {
+   "qid": "r2-pub-004",
+   "score": 0.0,
+   "why": "status partial != answered"
+  },
+  {
+   "qid": "r2-pub-005",
+   "score": 1.0,
+   "why": "8/8 facts"
+  },
+  {
+   "qid": "r2-pub-006",
+   "score": 0.0,
+   "why": "status not_in_corpus != answered"
+  },
+  {
+   "qid": "r2-pub-007",
+   "score": 0.0,
+   "why": "status not_in_corpus != answered"
+  },
+  {
+   "qid": "r2-pub-008",
+   "score": 0.0,
+   "why": "status not_in_corpus != answered"
+  },
+  {
+   "qid": "r2-pub-009",
+   "score": 0.111,
+   "why": "2/18 facts"
+  },
+  {
+   "qid": "r2-pub-010",
+   "score": 0.5,
+   "why": "8/16 facts"
+  },
+  {
+   "qid": "r2-pub-011",
+   "score": 0.222,
+   "why": "4/18 facts"
+  },
+  {
+   "qid": "r2-pub-012",
+   "score": 0.0,
+   "why": "status not_in_corpus != answered"
+  },
+  {
+   "qid": "r2-pub-013",
+   "score": 0.667,
+   "why": "14/21 facts"
+  },
+  {
+   "qid": "r2-pub-014",
+   "score": 0.0,
+   "why": "status not_in_corpus != answered"
+  },
+  {
+   "qid": "r2-pub-015",
+   "score": 0.0,
+   "why": "status not_in_corpus != answered"
+  },
+  {
+   "qid": "r2-pub-016",
+   "score": 0.556,
+   "why": "10/18 facts"
+  },
+  {
+   "qid": "r2-pub-017",
+   "score": 0.0,
+   "why": "status not_in_corpus != answered"
+  },
+  {
+   "qid": "r2-pub-018",
+   "score": 0.0,
+   "why": "status not_in_corpus != answered"
+  },
+  {
+   "qid": "r2-pub-019",
+   "score": 0.0,
+   "why": "status partial != answered"
+  },
+  {
+   "qid": "r2-pub-020",
+   "score": 0.0,
+   "why": "status not_in_corpus != answered"
+  },
+  {
+   "qid": "r2-pub-021",
+   "score": 0.0,
+   "why": "status not_in_corpus != answered"
+  },
+  {
+   "qid": "r2-pub-022",
+   "score": 1.0,
+   "why": "judge: The system answer correctly identifies that Aleksandr Romankov was absent due to the boycott, which aligns fully with the reference answer."
+  },
+  {
+   "qid": "r2-pub-023",
+   "score": 1.0,
+   "why": "judge: The system answer correctly identifies that Lyles crossed the line 5 milliseconds sooner, citing the exact precise times (9.784 vs 9.789) as given in the refere"
+  },
+  {
+   "qid": "r2-pub-024",
+   "score": 0.5,
+   "why": "judge: The system answer provides two of the three main facts mentioned in the reference answer (six finalists with top-25 all-time marks and the 0.11 s gap between Ke"
+  },
+  {
+   "qid": "r2-pub-025",
+   "score": 0.0,
+   "why": "status not_in_corpus != answered"
+  },
+  {
+   "qid": "r2-pub-026",
+   "score": 0.0,
+   "why": "0/2 facts"
+  },
+  {
+   "qid": "r2-pub-027",
+   "score": 1.0,
+   "why": "2/2 facts"
+  },
+  {
+   "qid": "r2-pub-028",
+   "score": 0.0,
+   "why": "status answered != not_in_corpus"
+  },
+  {
+   "qid": "r2-pub-029",
+   "score": 0.0,
+   "why": "status not_in_corpus != partial"
+  },
+  {
+   "qid": "r2-pub-030",
+   "score": 1.0,
+   "why": "1/1 facts"
+  },
+  {
+   "qid": "r2-pub-031",
+   "score": 1.0,
+   "why": "not_in_corpus matched"
+  },
+  {
+   "qid": "r2-pub-032",
+   "score": 0.167,
+   "why": "2/12 facts"
+  },
+  {
+   "qid": "r2-pub-033",
+   "score": 0.0,
+   "why": "status not_in_corpus != answered"
+  },
+  {
+   "qid": "r2-pub-034",
+   "score": 0.889,
+   "why": "8/9 facts"
+  },
+  {
+   "qid": "r2-pub-035",
+   "score": 0.0,
+   "why": "0/2 facts"
+  },
+  {
+   "qid": "r2-pub-036",
+   "score": 1.0,
+   "why": "1/1 facts"
+  },
+  {
+   "qid": "r2-pub-037",
+   "score": 1.0,
+   "why": "1/1 facts"
+  },
+  {
+   "qid": "r2-pub-038",
+   "score": 1.0,
+   "why": "1/1 facts"
+  },
+  {
+   "qid": "r2-pub-039",
+   "score": 1.0,
+   "why": "judge: The system answer correctly identifies Aur\u00e9lien Bouchardy as the athlete appearing in third/bronze position on the provisional scoreboard before the review, ful"
+  },
+  {
+   "qid": "r2-pub-040",
+   "score": 0.5,
+   "why": "judge: The system correctly identified Sipho Asante-Mensah (RSA) as the bronze medalist and gave the date of July 23, 2028. However, it failed to provide the exact tim"
+  },
+  {
+   "qid": "r2-pub-041",
+   "score": 1.0,
+   "why": "judge: The system answer correctly identifies that the blog post does not supersede the jury's result, explaining that the official jury decision takes precedence and "
+  },
+  {
+   "qid": "r2-pub-042",
+   "score": 1.0,
+   "why": "2/2 facts"
+  },
+  {
+   "qid": "r2-pub-043",
+   "score": 1.0,
+   "why": "judge: The system answer correctly states 'No' and explains that the July 27 directory entry relied on an outdated June 15 draft allocation, whereas the official signe"
+  },
+  {
+   "qid": "r2-pub-044",
+   "score": 1.0,
+   "why": "judge: The system answer correctly identifies the Carson Velodrome as the final venue assignment for the women's omnium as of July 2, 2028, matching the key facts of t"
+  },
+  {
+   "qid": "r2-pub-045",
+   "score": 0.667,
+   "why": "2/3 facts"
+  },
+  {
+   "qid": "r2-pub-046",
+   "score": 1.0,
+   "why": "not_in_corpus matched"
+  },
+  {
+   "qid": "r2-pub-047",
+   "score": 0.0,
+   "why": "status not_in_corpus != answered"
+  },
+  {
+   "qid": "r2-pub-048",
+   "score": 0.0,
+   "why": "status answered != partial"
+  },
+  {
+   "qid": "r2-pub-049",
+   "score": 0.0,
+   "why": "status answered != not_in_corpus"
+  },
+  {
+   "qid": "r2-pub-050",
+   "score": 1.0,
+   "why": "judge: The system correctly answers 'No' and explains that the absence of a log entry means a pause can neither be confirmed nor ruled out, fully aligning with the key"
+  }
+ ]
+}
