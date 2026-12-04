@@ -48,3 +48,11 @@ Hidden labels are not published, so accuracy is not claimed. Comparing status ch
 - `python -m pytest -q`: **42 passed** (offline unit tests, incl. Gemini `send_seed` omission and truncated-JSON retry tests).
 - `python scripts/verify_submission.py answers_public.jsonl answers_hidden.jsonl --log logs/tg_query_log.jsonl --metrics metrics.json`: **125** public + **124** hidden TigerGraph steps checked, **`problems: 0`**.
 - `python scripts/verify_submission.py results/gemini/answers_public.jsonl results/gemini/answers_hidden.jsonl --log results/gemini/tg_query_log.jsonl --metrics results/gemini/metrics.json`: **134** public + **145** hidden TigerGraph steps checked, **`problems: 0`**.
+
+## 5. 3-Pipeline Public Comparison (2026-12-04, `openai/gpt-oss-120b` on Live TigerGraph Savanna `v4.2.6`)
+
+| Pipeline | Retrieval / Reasoning | Accuracy | Tokens / query (avg) | Latency avg (p50 / p95) | Whole set | Files |
+|---|---|---:|---:|---:|---:|---|
+| RAG (`scripts/run_baselines.py rag`) | `chunk_search` (`k=6`) + 1 LLM call | 33.9% | 1,202.0 | 1.23 s (1,125 / 2,202 ms) | 61.5 s | [rag_public.jsonl](../results/baselines/rag_public.jsonl), [rag_metrics.json](../results/baselines/rag_metrics.json) |
+| GraphRAG (`scripts/run_baselines.py graphrag`) | `chunk_search` (`k=5`) + 1-hop `events_by_doc` & `claims_for` + 1 LLM call | 39.3% | 1,664.7 | 2.32 s (1,765 / 4,687 ms) | 116.0 s | [graphrag_public.jsonl](../results/baselines/graphrag_public.jsonl), [graphrag_metrics.json](../results/baselines/graphrag_metrics.json) |
+| **Agentic GraphRAG** (Primary Submission) | Planner + 21 GSQL queries + resolver + compose + verifier | **96.3%** | 5,595.6 | 11.81 s (5,078 / 40,375 ms) | 590.6 s | [answers_public.jsonl](../answers_public.jsonl), [metrics.json](../metrics.json) |

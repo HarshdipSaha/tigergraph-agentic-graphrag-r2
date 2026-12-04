@@ -170,6 +170,26 @@ def make_gif(rec: dict, question: str, summary: dict, out: Path) -> None:
 
 # ------------------------------------------------------------------------------------------------ chart
 
+def _bar_panel(ax, runs: list[dict], colours: list[str], key: str, title: str, fmt: str, lim: tuple[float, float]) -> None:
+    import matplotlib.pyplot as plt
+    vals = [r[key] for r in runs]
+    ax.set_facecolor(BG)
+    bars = ax.bar(range(len(runs)), [v - lim[0] for v in vals], bottom=lim[0], color=colours, width=0.62,
+                  edgecolor=BG, linewidth=2)
+    for b, v in zip(bars, vals):
+        ax.text(b.get_x() + b.get_width() / 2, v + (lim[1] - lim[0]) * 0.018, fmt.format(v), ha="center",
+                va="bottom", color=TEXT, fontsize=10, fontweight="bold")
+    ax.set_ylim(*lim)
+    ax.set_title(title, color=TEXT, fontsize=11, loc="left", pad=10)
+    ax.set_xticks(range(len(runs)), [r["label"].replace(" · ", "\n") for r in runs], color=DIM, fontsize=8.5)
+    ax.tick_params(axis="y", colors=DIM, labelsize=8.5)
+    ax.grid(axis="y", color=BORDER, linewidth=0.6)
+    ax.set_axisbelow(True)
+    for s in ("top", "right", "left"):
+        ax.spines[s].set_visible(False)
+    ax.spines["bottom"].set_color(BORDER)
+
+
 def make_chart(summary: dict, out: Path) -> None:
     import matplotlib
     matplotlib.use("Agg")
@@ -184,26 +204,45 @@ def make_chart(summary: dict, out: Path) -> None:
     plt.rcParams.update({"font.family": "Segoe UI", "font.size": 10})
     fig, axes = plt.subplots(1, 3, figsize=(11, 3.8), facecolor=BG)
     for ax, (key, title, fmt, lim) in zip(axes, metrics):
-        vals = [r[key] for r in runs]
-        ax.set_facecolor(BG)
-        bars = ax.bar(range(len(runs)), [v - lim[0] for v in vals], bottom=lim[0], color=colours, width=0.62,
-                      edgecolor=BG, linewidth=2)
-        for b, v in zip(bars, vals):
-            ax.text(b.get_x() + b.get_width() / 2, v + (lim[1] - lim[0]) * 0.015, fmt.format(v), ha="center",
-                    va="bottom", color=TEXT, fontsize=10, fontweight="bold")
-        ax.set_ylim(*lim)
-        ax.set_title(title, color=TEXT, fontsize=11, loc="left", pad=10)
-        ax.set_xticks(range(len(runs)), [r["label"].replace(" · ", "\n") for r in runs], color=DIM, fontsize=8.5)
-        ax.tick_params(axis="y", colors=DIM, labelsize=8.5)
-        ax.grid(axis="y", color=BORDER, linewidth=0.6)
-        ax.set_axisbelow(True)
-        for s in ("top", "right", "left"):
-            ax.spines[s].set_visible(False)
-        ax.spines["bottom"].set_color(BORDER)
+        _bar_panel(ax, runs, colours, key, title, fmt, lim)
     fig.suptitle("Public set (50 questions): submitted run vs the verifier architecture on live TigerGraph",
                  color=TEXT, fontsize=12, x=0.01, ha="left", y=0.99)
     fig.tight_layout(rect=(0, 0, 1, 0.94))
     fig.savefig(out, dpi=110, facecolor=BG)
+    plt.close(fig)
+
+
+def make_baselines_chart(rag_metrics: Path, graphrag_metrics: Path, agentic_metrics: Path, out: Path) -> None:
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    rag = json.loads(rag_metrics.read_text(encoding="utf-8"))
+    gr = json.loads(graphrag_metrics.read_text(encoding="utf-8"))
+    ag = json.loads(agentic_metrics.read_text(encoding="utf-8"))["public"]
+    runs = [
+        {"label": "RAG · (top-6 chunks)", "accuracy_pct": rag["accuracy_pct"],
+         "tokens": rag["tokens_per_question_avg"], "latency_s": round(rag["latency_ms_avg"] / 1000, 2)},
+        {"label": "GraphRAG · (1-hop)", "accuracy_pct": gr["accuracy_pct"],
+         "tokens": gr["tokens_per_question_avg"], "latency_s": round(gr["latency_ms_avg"] / 1000, 2)},
+        {"label": "Agentic GraphRAG · (Evidence-Ledger)", "accuracy_pct": ag["accuracy_pct"],
+         "tokens": ag["tokens_per_question_avg"], "latency_s": round(ag["latency_ms_avg"] / 1000, 2)},
+    ]
+    colours = ["#6e7681", "#d29922", "#3fb950"]
+    metrics = [
+        ("accuracy_pct", "Accuracy (%)", "{:.1f}%", (0, 112)),
+        ("tokens", "Tokens per query (avg)", "{:,.0f}", (0, max(r["tokens"] for r in runs) * 1.22)),
+        ("latency_s", "Avg latency (s)", "{:.2f}s", (0, max(r["latency_s"] for r in runs) * 1.22)),
+    ]
+    plt.rcParams.update({"font.family": "Segoe UI", "font.size": 10})
+    fig, axes = plt.subplots(1, 3, figsize=(11, 3.8), facecolor=BG)
+    for ax, (key, title, fmt, lim) in zip(axes, metrics):
+        _bar_panel(ax, runs, colours, key, title, fmt, lim)
+    fig.suptitle("Round 2 Public 50 (openai/gpt-oss-120b, live TigerGraph Savanna): RAG vs GraphRAG vs Agentic GraphRAG",
+                 color=TEXT, fontsize=11.5, x=0.01, ha="left", y=0.99)
+    fig.tight_layout(rect=(0, 0, 1, 0.94))
+    fig.savefig(out, dpi=110, facecolor=BG)
+    plt.close(fig)
 
 
 def main() -> None:
@@ -213,6 +252,9 @@ def main() -> None:
     ap.add_argument("--questions", required=True)
     ap.add_argument("--results", default="docs/assets/results.json")
     ap.add_argument("--out", default="docs/assets")
+    ap.add_argument("--rag-metrics", default="results/baselines/rag_metrics.json")
+    ap.add_argument("--graphrag-metrics", default="results/baselines/graphrag_metrics.json")
+    ap.add_argument("--agentic-metrics", default="metrics.json")
     a = ap.parse_args()
     rec = next(json.loads(l) for l in open(a.answers, encoding="utf-8") if json.loads(l)["qid"] == a.qid)
     question = next(json.loads(l)["question"] for l in open(a.questions, encoding="utf-8") if json.loads(l)["qid"] == a.qid)
@@ -221,7 +263,11 @@ def main() -> None:
     out.mkdir(parents=True, exist_ok=True)
     make_gif(rec, question, summary, out / "demo.gif")
     make_chart(summary, out / "results.png")
-    print("wrote", out / "demo.gif", out / "results.png")
+    wrote = [out / "demo.gif", out / "results.png"]
+    if Path(a.rag_metrics).exists() and Path(a.graphrag_metrics).exists() and Path(a.agentic_metrics).exists():
+        make_baselines_chart(Path(a.rag_metrics), Path(a.graphrag_metrics), Path(a.agentic_metrics), out / "baselines.png")
+        wrote.append(out / "baselines.png")
+    print("wrote", *wrote)
 
 
 if __name__ == "__main__":

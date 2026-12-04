@@ -10,9 +10,10 @@
 [![Citations](https://img.shields.io/badge/citation%20recall-0.987-3fb950?style=flat-square)](metrics.json)
 [![Errors](https://img.shields.io/badge/system%20errors-0-3fb950?style=flat-square)](answers_public.jsonl)
 [![Tests](https://img.shields.io/badge/tests-42%20offline-3fb950?style=flat-square)](tests/)
+[![Live App](https://img.shields.io/badge/Live%20Demo-Streamlit-FF4B4B?style=flat-square&logo=streamlit&logoColor=white)](https://evidence-ledger-r2.streamlit.app/)
 [![Hackathon](https://img.shields.io/badge/TigerGraph-Agentic%20GraphRAG%20Hackathon%20R2-0d1117?style=flat-square)](#)
 
-**[How it works](#how-it-works)** · **[Architecture](#architecture)** · **[Results](#results)** · **[What changed in v2](#what-changed-in-v2-the-verifier)** · **[A trace](#one-answer-end-to-end)** · **[Try it](#try-it)**
+**[Live Demo](https://evidence-ledger-r2.streamlit.app/)** · **[How it works](#how-it-works)** · **[Architecture](#architecture)** · **[Results](#results)** · **[What changed in v2](#what-changed-in-v2-the-verifier)** · **[A trace](#one-answer-end-to-end)** · **[Try it](#try-it)**
 
 </div>
 
@@ -85,6 +86,23 @@ schema) if every Groq key is rate-limited or out of quota (`LLM_PROVIDER=gemini`
 A question that still errors is retried at the end of the run instead of being saved as "not in corpus".
 
 ## Results
+
+<div align="center">
+  <img src="docs/assets/baselines.png" alt="Three bar charts comparing RAG (33.9%), GraphRAG (39.3%), and Evidence-Ledger Agentic GraphRAG (96.3%) on the 50 public questions with openai/gpt-oss-120b on live TigerGraph Savanna." width="900">
+</div>
+
+### 3-Pipeline Comparison (Same 50 Public Questions, Same LLM, Same Scorer)
+
+| Pipeline | Retrieval / Reasoning | Accuracy | Tokens / query (avg) | Latency (avg) | Whole set | System errors |
+|---|---|---:|---:|---:|---:|---:|
+| **RAG** ([`rag_public.jsonl`](results/baselines/rag_public.jsonl)) | `chunk_search` (`k=6`) + 1 LLM call | 33.9% | 1,202.0 | 1.23 s | 61.5 s | 0 |
+| **GraphRAG** ([`graphrag_public.jsonl`](results/baselines/graphrag_public.jsonl)) | `chunk_search` (`k=5`) + 1-hop `events_by_doc` & `claims_for` + 1 LLM call | 39.3% | 1,664.7 | 2.32 s | 116.0 s | 0 |
+| **Agentic GraphRAG** ([`answers_public.jsonl`](answers_public.jsonl)) | LLM planner → 21 installed GSQL queries → deterministic resolver → compose → verifier | **96.3%** | 5,595.6 | 11.81 s | 590.6 s | 0 |
+
+- **Why RAG (33.9%) and GraphRAG (39.3%) collapse on Round 2 (+57 pp gap):** top-k vector chunks cannot produce exhaustive lists or multi-edition counts, and 1-hop graph neighbors without authority-tier resolution or supersession rules still trust blogs and provisional drafts over signed jury decisions.
+- **Why Agentic GraphRAG hits 96.3%:** TigerGraph accumulators compute counts, rankings, and series bounds in-engine (~`0.94 s` total TigerGraph time per question), the resolver enforces authority tiers and `as_of` precedence in code, and the verifier catches scope and grounding slips before shipping. (The `11.81 s` average latency reflects Groq free-tier TPM cooldowns; `p50` is `5.08 s`, and the same pipeline runs in `6.24 s` avg on Gemini `3.5-flash` or `2.9 s` avg on xAI `grok-4.20`.)
+
+### Architecture Evolution (v1 Submission → v2 Verifier & Cross-Provider Runs)
 
 <div align="center">
   <img src="docs/assets/results.png" alt="Three bar charts comparing the submitted run with the new architecture on the 50 public questions: accuracy, citation recall and p95 latency." width="900">
@@ -261,12 +279,16 @@ Against a live graph:
 ./run.sh data/questions_public.jsonl answers_public.jsonl
 ./run.sh data/questions_hidden.jsonl answers_hidden.jsonl
 
+python scripts/run_baselines.py rag data/questions_public.jsonl results/baselines/rag_public.jsonl
+python scripts/run_baselines.py graphrag data/questions_public.jsonl results/baselines/graphrag_public.jsonl
 python scripts/check_public.py data/questions_public.jsonl answers_public.jsonl
 python scripts/metrics.py answers_public.jsonl answers_hidden.jsonl metrics.json
 python scripts/verify_submission.py answers_public.jsonl answers_hidden.jsonl
 python scripts/make_readme_assets.py --answers answers_public.jsonl --qid r2-pub-041 \
-    --questions data/questions_public.jsonl                     # regenerates the GIF and chart
+    --questions data/questions_public.jsonl                     # regenerates the GIF and charts
 ```
+
+**Live interactive explorer:** [https://evidence-ledger-r2.streamlit.app/](https://evidence-ledger-r2.streamlit.app/) (deployed from [`deploy/streamlit`](../../tree/deploy/streamlit)).
 
 The first build takes about 5 minutes to load and 6 minutes to install the queries; chunk embeddings are reused
 while the corpus is unchanged. Savanna workspaces auto-suspend when idle; the first call after a pause wakes them.
@@ -292,5 +314,6 @@ results/gemini/    separate 100-case Gemini 3.5 Flash benchmark (answers, query 
 
 <div align="center">
 <br>
-<b>Evidence-Ledger GraphRAG</b>: the graph decides what is official; the model only writes it down.
+<b>Evidence-Ledger GraphRAG</b>: the graph decides what is official; the model only writes it down.<br>
+<a href="https://evidence-ledger-r2.streamlit.app/">Live Streamlit App</a>
 </div>
