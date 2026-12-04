@@ -27,7 +27,7 @@ def make_store(backend: str):
         g, claims, vecs = load_built()
         return MemoryStore(g, claims, vecs)
     from ledger.graph.tg import TigerGraphStore
-    return TigerGraphStore.from_settings()
+    return TigerGraphStore.from_settings(max_wait_s=240.0)
 
 
 def main() -> int:

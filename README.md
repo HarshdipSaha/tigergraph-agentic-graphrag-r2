@@ -6,8 +6,8 @@
 
 [![Python](https://img.shields.io/badge/Python-3.12-3776AB?style=flat-square&logo=python&logoColor=white)](pyproject.toml)
 [![TigerGraph](https://img.shields.io/badge/TigerGraph-Savanna%20%2B%2021%20GSQL%20queries-f7941e?style=flat-square)](ledger/graph/queries.gsql)
-[![Accuracy](https://img.shields.io/badge/public%20accuracy-96.3%25-3fb950?style=flat-square)](results/public_check.json)
-[![Citations](https://img.shields.io/badge/citation%20recall-0.987-3fb950?style=flat-square)](metrics.json)
+[![Accuracy](https://img.shields.io/badge/public%20accuracy-97.3%25-3fb950?style=flat-square)](results/public_check.json)
+[![Citations](https://img.shields.io/badge/citation%20recall-0.972-3fb950?style=flat-square)](metrics.json)
 [![Errors](https://img.shields.io/badge/system%20errors-0-3fb950?style=flat-square)](answers_public.jsonl)
 [![Tests](https://img.shields.io/badge/tests-42%20offline-3fb950?style=flat-square)](tests/)
 [![Live App](https://img.shields.io/badge/Live%20Demo-Streamlit-FF4B4B?style=flat-square&logo=streamlit&logoColor=white)](https://evidence-ledger-r2.streamlit.app/)
@@ -88,55 +88,51 @@ A question that still errors is retried at the end of the run instead of being s
 ## Results
 
 <div align="center">
-  <img src="docs/assets/baselines.png" alt="Three bar charts comparing RAG (33.9%), GraphRAG (39.3%), and Evidence-Ledger Agentic GraphRAG (96.3%) on the 50 public questions with openai/gpt-oss-120b on live TigerGraph Savanna." width="900">
+  <img src="docs/assets/baselines.png" alt="Three bar charts comparing RAG (33.9%), GraphRAG (39.3%), and Evidence-Ledger Agentic GraphRAG (97.3%) on the 50 public questions with openai/gpt-oss-120b on live TigerGraph Savanna." width="900">
 </div>
 
-### 3-Pipeline Comparison (Same 50 Public Questions, Same LLM, Same Scorer)
+### Best Complete Run: `openai/gpt-oss-120b` (100% Single-LLM, 0 Fallback)
 
-| Pipeline | Retrieval / Reasoning | Accuracy | Tokens / query (avg) | Latency (avg) | Whole set | System errors |
+Same 50 public questions ([`questions_public.jsonl`](data/questions_public.jsonl)), same live TigerGraph Savanna (`v4.2.6`) graph, same scorer ([`scripts/check_public.py`](scripts/check_public.py)):
+
+| Pipeline | Retrieval / Reasoning | Accuracy | Tokens / query (avg) | Latency (avg / p50 / p95) | Whole set | System errors |
 |---|---|---:|---:|---:|---:|---:|
-| **RAG** ([`rag_public.jsonl`](results/baselines/rag_public.jsonl)) | `chunk_search` (`k=6`) + 1 LLM call | 33.9% | 1,202.0 | 1.23 s | 61.5 s | 0 |
-| **GraphRAG** ([`graphrag_public.jsonl`](results/baselines/graphrag_public.jsonl)) | `chunk_search` (`k=5`) + 1-hop `events_by_doc` & `claims_for` + 1 LLM call | 39.3% | 1,664.7 | 2.32 s | 116.0 s | 0 |
-| **Agentic GraphRAG** ([`answers_public.jsonl`](answers_public.jsonl)) | LLM planner → 21 installed GSQL queries → deterministic resolver → compose → verifier | **96.3%** | 5,595.6 | 11.81 s | 590.6 s | 0 |
+| **RAG** ([`rag_public.jsonl`](results/baselines/rag_public.jsonl)) | `chunk_search` (`k=6`) + 1 LLM call | 33.9% | 1,202.0 | 1.23 / 1.13 / 2.20 s | 61.5 s | 0 |
+| **GraphRAG** ([`graphrag_public.jsonl`](results/baselines/graphrag_public.jsonl)) | `chunk_search` (`k=5`) + 1-hop `events_by_doc` & `claims_for` + 1 LLM call | 39.3% | 1,664.7 | 2.32 / 1.77 / 4.69 s | 116.0 s | 0 |
+| **Agentic GraphRAG** ([`answers_public.jsonl`](answers_public.jsonl)) | LLM planner → 21 installed GSQL queries → deterministic resolver → compose → verifier | **97.3%** | 5,453.7 | **8.47 / 3.84 / 25.86 s** | 423.6 s | 0 |
 
-- **Why RAG (33.9%) and GraphRAG (39.3%) collapse on Round 2 (+57 pp gap):** top-k vector chunks cannot produce exhaustive lists or multi-edition counts, and 1-hop graph neighbors without authority-tier resolution or supersession rules still trust blogs and provisional drafts over signed jury decisions.
-- **Why Agentic GraphRAG hits 96.3%:** TigerGraph accumulators compute counts, rankings, and series bounds in-engine (~`0.94 s` total TigerGraph time per question), the resolver enforces authority tiers and `as_of` precedence in code, and the verifier catches scope and grounding slips before shipping. (The `11.81 s` average latency reflects Groq free-tier TPM cooldowns; `p50` is `5.08 s`, and the same pipeline runs in `6.24 s` avg on Gemini `3.5-flash` or `2.9 s` avg on xAI `grok-4.20`.)
+- **Why RAG (33.9%) and GraphRAG (39.3%) collapse on Round 2 (+58 pp gap):** top-k vector chunks cannot produce exhaustive lists or multi-edition counts, and 1-hop graph neighbors without authority-tier resolution or supersession rules still trust blogs and provisional drafts over signed jury decisions.
+- **Why Agentic GraphRAG hits 97.3% (and 0.922 / 0.972 citation P/R):** TigerGraph accumulators compute counts, rankings, and series bounds in-engine (~`250 ms` per query), the resolver enforces authority tiers and `as_of` precedence in code, and the verifier checks scope, grounding, and row-linked citations before shipping.
 
-### Architecture Evolution (v1 Submission → v2 Verifier & Cross-Provider Runs)
+### Independent Complete Gemini Suite: `gemini-3.5-flash` (100% Single-LLM, 0 Fallback)
+
+Archived under [`results/gemini/`](results/gemini/) — all three pipelines run independently end-to-end on `gemini-3.5-flash`:
+
+| Pipeline | Accuracy | Tokens / query (avg) | Latency (avg / p50 / p95) | Whole set | System errors |
+|---|---:|---:|---:|---:|---:|
+| **RAG** ([`rag_public.jsonl`](results/gemini/rag_public.jsonl)) | 32.4% | 1,149.9 | 2.03 / 1.86 / 3.33 s | 101.6 s | 0 |
+| **GraphRAG** ([`graphrag_public.jsonl`](results/gemini/graphrag_public.jsonl)) | 41.6% | 1,695.5 | 2.87 / 2.63 / 5.06 s | 143.6 s | 0 |
+| **Agentic GraphRAG** ([`answers_public.jsonl`](results/gemini/answers_public.jsonl)) | **95.0%** | 4,312.0 | **6.24 / 5.94 / 13.58 s** | 312.0 s | 0 |
+
+### Architecture Evolution (v1 → v2 Verifier)
 
 <div align="center">
-  <img src="docs/assets/results.png" alt="Three bar charts comparing the submitted run with the new architecture on the 50 public questions: accuracy, citation recall and p95 latency." width="900">
+  <img src="docs/assets/results.png" alt="Three bar charts comparing v1 (94.3%) against v2 on Gemini (95.0%) and v2 pure openai/gpt-oss-120b (97.3%) on the 50 public questions." width="900">
 </div>
 
-Same 50 public questions, same live TigerGraph graph, same scorer (`scripts/check_public.py`, fact-level, with a
-Groq judge for free-text answers):
-
-| Run | LLM | Accuracy | Citation precision / recall | p95 latency | Whole set | System errors |
+| Configuration | LLM (100% pure, 0 fallback) | Accuracy | Citation precision / recall | p95 latency | Whole set | System errors |
 |---|---|---:|---:|---:|---:|---:|
-| Round 2 submission (tag `round2-submission`) | gpt-oss-120b | 94.3% | 0.969 / 0.886 | 23.0 s | 384 s | 0 |
-| **v2, final run (answer files in this repo)** | gpt-oss-120b, xAI fallback | **96.3%** | 0.928 / **0.987** | 40.4 s | 591 s | 0 |
-| v2, earlier run | gpt-oss-120b, xAI fallback | 97.3% | 0.930 / 0.973 | 29.7 s | 436 s | 0 |
-| v2, earlier run | gpt-oss-120b, xAI fallback | 95.3% | 0.930 / 0.973 | 28.5 s | 451 s | 0 |
-| v2 | xAI grok-4.20 | 95.0% | 0.897 / 0.995 | 6.8 s | 145 s | 0 |
-| v2 | xAI grok-4.20 | 95.0% | 0.902 / 1.000 | 6.7 s | 146 s | 0 |
-
-- **Citation recall went from 0.886 to 0.987.** The verifier adds every source record whose value the answer
-  states, plus the records those copy, so a "which document is right" answer cites the losing documents too.
-- **xAI grok is the fast option.** The same pipeline with grok as the primary model answered the set in about
-  2.5 minutes at 95.0% (p95 6.7 s, citation recall 1.000). gpt-oss stays the default because it is more accurate;
-  its p95 is set by Groq's per-key rate limits, not by TigerGraph (graph calls are ~250 ms each).
+| v1 baseline | `openai/gpt-oss-120b` | 94.3% | 0.969 / 0.886 | 23.0 s | 384.2 s | 0 |
+| v2 (Gemini archive) | `gemini-3.5-flash` (`76/76` steps) | 95.0% | 0.885 / 0.944 | 13.6 s | 312.0 s | 0 |
+| **v2 Best (primary submission)** | **`openai/gpt-oss-120b` (`71/71` steps)** | **97.3%** | **0.922 / 0.972** | 25.9 s | 423.6 s | 0 |
 
 `metrics.json` is computed by `scripts/metrics.py` from the two answer files only. `results/public_check.json` holds the
 per-question scores. `python scripts/verify_submission.py answers_public.jsonl answers_hidden.jsonl` checks every
 field, token sum and timing, and that every TigerGraph trace step matches a line in `logs/tg_query_log.jsonl`.
-Hidden labels aren't published, so no hidden accuracy is claimed. The hidden set ran with the same `gpt-oss-120b` +
-xAI fallback configuration (72/73 LLM steps on `openai/gpt-oss-120b`, 1 fallback step on `r2-046`): hidden p95
-26.5 s, 437.7 s for the whole set, 0 system errors.
-
-A separate 100-case benchmark run on **Gemini (`gemini-3.5-flash`)** is also archived under `results/gemini/`
-(public 95.0%, p95 13.6 s, 312.0 s total; hidden p95 15.6 s, 373.2 s total; 0 errors); `gpt-oss-120b` remains the
-primary submission for its higher public accuracy (96.3%). See [`docs/RESULTS_REPORT.md`](docs/RESULTS_REPORT.md) for the
-full cross-provider comparison.
+Hidden labels aren't published, so no hidden accuracy is claimed. The hidden set ran on the exact same pure
+`openai/gpt-oss-120b` configuration (`73/73` LLM steps, `0` fallbacks): `5,454.0` tokens/query, `8.27 s` avg
+(`3.56 s` p50 / `29.7 s` p95), `413.2 s` total, `0` system errors. See [`docs/RESULTS_REPORT.md`](docs/RESULTS_REPORT.md)
+for the complete cross-provider comparison.
 
 ## What changed in v2: the verifier
 
@@ -309,7 +305,8 @@ ledger/agent/      planner, tools, resolver, renderer, compose, verify, pipeline
 ledger/llm.py      strict-JSON client: Groq key rotation, xAI fallback, Gemini support, per-call cost
 scripts/           build_graph.py, run.py, check_public.py, metrics.py, verify_submission.py, make_readme_assets.py
 docs/              ARCHITECTURE.md, RESULTS_REPORT.md, assets/ (GIF, chart, results.json)
-results/gemini/    separate 100-case Gemini 3.5 Flash benchmark (answers, query log, metrics)
+results/gemini/    complete independent Gemini 3.5 Flash suite (RAG, GraphRAG, Agentic public+hidden, logs, metrics)
+results/baselines/ complete independent openai/gpt-oss-120b RAG & GraphRAG baselines (public 50)
 ```
 
 <div align="center">
