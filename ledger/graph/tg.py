@@ -72,7 +72,7 @@ class RestppQueryRunner:
         self.conn = conn
         self.http = httpx.Client(timeout=60.0)
         self.base = settings.tg_host.rstrip("/") + f"/restpp/query/{settings.tg_graph}/"
-        self.token = self._mint()
+        self.token = getattr(conn, "apiToken", None) or self._mint()
 
     def _mint(self) -> str:
         tok = self.conn.getToken(settings.tg_secret) if settings.tg_secret else self.conn.getToken()

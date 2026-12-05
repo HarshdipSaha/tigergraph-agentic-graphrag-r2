@@ -1,7 +1,7 @@
 """TigerGraphStore converts installed-query JSON into the same rows as MemoryStore and logs every call."""
 import json
 
-from ledger.graph.tg import TigerGraphStore
+from ledger.graph.tg import RestppQueryRunner, TigerGraphStore
 
 
 class FakeConn:
@@ -61,3 +61,17 @@ def test_failed_call_is_logged_and_raised(tmp_path):
         pass
     line = json.loads((tmp_path / "log.jsonl").read_text(encoding="utf-8"))
     assert line["outcome"].startswith("error") and line["rows"] == 0
+
+
+def test_runner_reuses_token_already_acquired_by_connection():
+    class AuthenticatedConnection:
+        apiToken = "existing-test-token"
+
+        def getToken(self, *args):
+            raise AssertionError("The store tried to mint a second token during startup")
+
+    runner = RestppQueryRunner(AuthenticatedConnection())
+    try:
+        assert runner.token == "existing-test-token"
+    finally:
+        runner.http.close()

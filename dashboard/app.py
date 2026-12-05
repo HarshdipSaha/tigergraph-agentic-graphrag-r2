@@ -200,11 +200,11 @@ def live_store():
 
 def render_live() -> None:
     st.subheader("Live investigation")
-    st.caption("Run the agent against TigerGraph Savanna. The app retries while the workspace starts.")
+    st.caption("Run the agent against TigerGraph Savanna. The app retries temporary Savanna startup errors.")
     if st.button("Check Savanna connection"):
         try:
             with st.spinner("Connecting to Savanna and checking the sport catalog…"):
-                rows, _ = wait_for_savanna(lambda: live_store().run("sport_list", {}))
+                rows, _ = wait_for_savanna(lambda: live_store().run("sport_list", {}), phase="connection probe")
             st.session_state["live_probe"] = (True, f"Savanna connected. {len(rows)} sports available.")
         except Exception as exc:
             st.session_state["live_probe"] = (False, savanna_message(exc))
@@ -234,7 +234,7 @@ def render_live() -> None:
                     candidate.warm()
                     return candidate
 
-                agent = wait_for_savanna(warm_agent)
+                agent = wait_for_savanna(warm_agent, phase="investigation startup catalogs")
                 st.session_state.pop("live_probe", None)
                 result = agent.answer(f"live-{uuid.uuid4().hex[:6]}", question)
                 if any(step["tool"] == "error" for step in result["trace"]):
