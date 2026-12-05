@@ -14,6 +14,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from dashboard.charts import CHART_CONFIG, GRAPH_CONFIG, benchmark_chart, trace_graph
+from dashboard.live import SavannaConfigurationError, savanna_message, wait_for_savanna
 
 st.set_page_config(page_title="Evidence Ledger | GraphRAG", layout="wide", initial_sidebar_state="collapsed")
 st.markdown(f"<style>{(ROOT / 'dashboard/style.css').read_text(encoding='utf-8')}</style>", unsafe_allow_html=True)
@@ -193,19 +194,21 @@ def live_store():
     from ledger.graph.tg import TigerGraphStore
 
     if not settings.tg_host:
-        raise RuntimeError("Savanna connection is not configured.")
-    return TigerGraphStore.from_settings(max_wait_s=15)
+        raise SavannaConfigurationError()
+    return TigerGraphStore.from_settings()
 
 
 def render_live() -> None:
     st.subheader("Live investigation")
-    st.caption("Run the agent against TigerGraph Savanna. A suspended workspace may need time to wake.")
+    st.caption("Run the agent against TigerGraph Savanna. The app retries while the workspace starts.")
     if st.button("Check Savanna connection"):
         try:
-            rows, _ = live_store().run("sport_list", {})
-            st.success(f"Savanna connected. {len(rows)} sports available.")
-        except Exception:
-            st.warning("Savanna did not respond. Try again after the workspace has warmed up.")
+            with st.spinner("Connecting to Savanna and checking the sport catalog…"):
+                rows, _ = wait_for_savanna(lambda: live_store().run("sport_list", {}))
+            st.session_state["live_probe"] = (True, f"Savanna connected. {len(rows)} sports available.")
+        except Exception as exc:
+            st.session_state["live_probe"] = (False, savanna_message(exc))
+    probe_slot = st.empty()
     samples = (
         "Custom question",
         "Who was the officially confirmed bronze medallist in the LA 2028 men's 100 metres, and when did it take effect?",
@@ -218,16 +221,32 @@ def render_live() -> None:
     sample = st.selectbox("Example question", samples)
     question = st.text_area("Question", value="" if sample == samples[0] else sample, height=86).strip()
     if st.button("Run investigation", type="primary", disabled=not question):
+        from ledger.agent.pipeline import Agent
+        from ledger.llm import LLMError, make_llm
+
         st.session_state.pop("live_result", None)
         try:
             with st.spinner("Querying TigerGraph and checking the evidence…"):
-                from ledger.agent.pipeline import Agent
-                from ledger.llm import make_llm
+                llm = make_llm()
 
-                agent = Agent(live_store(), make_llm())
-                st.session_state["live_result"] = agent.answer(f"live-{uuid.uuid4().hex[:6]}", question)
-        except Exception:
-            st.error("The live investigation could not finish. Check the Savanna connection and try again.")
+                def warm_agent():
+                    candidate = Agent(live_store(), llm)
+                    candidate.warm()
+                    return candidate
+
+                agent = wait_for_savanna(warm_agent)
+                st.session_state.pop("live_probe", None)
+                result = agent.answer(f"live-{uuid.uuid4().hex[:6]}", question)
+                if any(step["tool"] == "error" for step in result["trace"]):
+                    st.error("The live investigation stopped before producing an answer. Try the question again.")
+                else:
+                    st.session_state["live_result"] = result
+        except LLMError:
+            st.error("The model provider is unavailable. The recorded investigations remain available in Trace explorer.")
+        except Exception as exc:
+            st.warning(savanna_message(exc))
+    if probe := st.session_state.get("live_probe"):
+        (probe_slot.success if probe[0] else probe_slot.warning)(probe[1])
     if result := st.session_state.get("live_result"):
         render_record(result)
 
